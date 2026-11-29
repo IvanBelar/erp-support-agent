@@ -1,15 +1,45 @@
 """Punto de entrada HTTP de la aplicación (FastAPI)."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel
 
 from erp_support_agent import __version__
 from erp_support_agent.config import Settings, get_settings
+from erp_support_agent.rag.busqueda import Buscador, BuscadorPgvector, ResultadoBusqueda
+from erp_support_agent.rag.embeddings import crear_proveedor
 
-app = FastAPI(title="erp-support-agent", version=__version__)
 
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Recursos que viven mientras vive la app (como un onStartup/onShutdown).
+
+    El pool de conexiones se abre UNA vez al arrancar y se comparte entre
+    requests: abrir una conexión nueva a Supabase por request cuesta ~100-300 ms.
+    Si no hay DATABASE_URL la app arranca igual (/health sigue funcionando).
+    """
+    settings = get_settings()
+    app.state.buscador = None
+    pool: AsyncConnectionPool | None = None
+    if settings.database_url:
+        pool = AsyncConnectionPool(
+            settings.database_url.get_secret_value(), min_size=1, max_size=5, open=False
+        )
+        await pool.open()
+        app.state.buscador = BuscadorPgvector(pool, crear_proveedor(settings))
+    yield
+    if pool:
+        await pool.close()
+
+
+app = FastAPI(title="erp-support-agent", version=__version__, lifespan=lifespan)
+
+
+# --- /health -------------------------------------------------------------------
 
 class HealthResponse(BaseModel):
     """Contrato de respuesta de /health (FastAPI lo valida y lo publica en /docs)."""
@@ -36,8 +66,43 @@ async def health(settings: SettingsDep) -> HealthResponse:
     )
 
 
+# --- /search -------------------------------------------------------------------
+
+def get_buscador(request: Request) -> Buscador:
+    buscador: Buscador | None = request.app.state.buscador
+    if buscador is None:
+        raise HTTPException(503, "Búsqueda no disponible: falta configurar DATABASE_URL")
+    return buscador
+
+
+BuscadorDep = Annotated[Buscador, Depends(get_buscador)]
+
+
+class SearchResponse(BaseModel):
+    pregunta: str
+    modelo_embedding: str
+    resultados: list[ResultadoBusqueda]
+
+
+@app.get("/search", response_model=SearchResponse)
+async def search(
+    buscador: BuscadorDep,
+    q: Annotated[str, Query(min_length=3, max_length=500, description="Pregunta en lenguaje natural")],
+    k: Annotated[int, Query(ge=1, le=10, description="Cantidad de fragmentos a devolver")] = 4,
+) -> SearchResponse:
+    """Devuelve los k fragmentos de los manuales más parecidos en significado a `q`."""
+    resultados = await buscador.buscar(q.strip(), k)
+    return SearchResponse(pregunta=q, modelo_embedding=buscador.modelo, resultados=resultados)
+
+
 def run() -> None:
     """Arranca el servidor de desarrollo: `uv run erp-support-agent`."""
+    import asyncio
+    import sys
+
     import uvicorn
 
+    if sys.platform == "win32":
+        # psycopg async no funciona con el event loop por defecto de Windows (Proactor).
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())  # type: ignore[attr-defined]
     uvicorn.run("erp_support_agent.main:app", host="127.0.0.1", port=8000, reload=True)
