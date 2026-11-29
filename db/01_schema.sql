@@ -117,3 +117,9 @@ alter table productos_sobre_pedido enable row level security;
 alter table pedidos                enable row level security;
 alter table pedido_items           enable row level security;
 alter table tickets                enable row level security;
+
+-- Segunda barrera (defensa en profundidad): quitar permisos a los roles que usa
+-- la Data API pública de Supabase. `anon` = visitante sin login,
+-- `authenticated` = usuario logueado por Supabase Auth. Ninguno los necesita:
+-- solo nuestro backend accede a estas tablas.
+revoke all on all tables in schema public from anon, authenticated;
