@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     # Para usarla de verdad hay que pedirlo explícitamente: .get_secret_value()
     # Son opcionales en esta etapa porque todavía no llamamos a ningún LLM.
     anthropic_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+
+    # Conexión directa a Postgres (Supabase). Es SecretStr porque la URL
+    # incluye la contraseña: postgresql://usuario:CONTRASEÑA@host:puerto/db
+    database_url: SecretStr | None = None
 
 
 @lru_cache
