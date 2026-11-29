@@ -25,13 +25,20 @@ class Settings(BaseSettings):
     # Claves: SecretStr evita que se impriman por accidente.
     # print(settings.anthropic_api_key) -> SecretStr('**********')
     # Para usarla de verdad hay que pedirlo explícitamente: .get_secret_value()
-    # Son opcionales en esta etapa porque todavía no llamamos a ningún LLM.
+    # Son opcionales: cada parte del sistema valida la que necesita al usarla.
     anthropic_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
+    openai_api_key: SecretStr | None = None
 
     # Conexión directa a Postgres (Supabase). Es SecretStr porque la URL
     # incluye la contraseña: postgresql://usuario:CONTRASEÑA@host:puerto/db
     database_url: SecretStr | None = None
+
+    # Proveedor de embeddings: se cambia aquí (o en .env) sin tocar código.
+    # ⚠️ Si se cambia, hay que re-ingestar: vectores de modelos distintos no se comparan.
+    embedding_provider: Literal["gemini", "openai"] = "gemini"
+    embedding_model: str | None = None  # None = el default del proveedor
+    embedding_dimensions: int = 768     # debe coincidir con vector(768) en db/03_rag.sql
 
 
 @lru_cache
