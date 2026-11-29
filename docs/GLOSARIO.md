@@ -58,3 +58,38 @@ Término · explicación simple · ejemplo en este proyecto.
 | **Front matter** | Bloque de metadatos `---` al inicio de un markdown. | `documento`, `version`, `fecha_vigencia` en cada manual. |
 | **Metadatos (en RAG)** | Datos sobre el documento que viajan con cada fragmento; permiten citar la fuente y filtrar. | En la etapa 3 cada chunk guardará documento, sección y versión. |
 | **`pytest.mark.parametrize`** | Ejecuta el mismo test con distintos valores. Como `test.each` en Jest. | Un test por manual en `tests/test_datos.py`. |
+
+## Etapa 3 — RAG: ingesta y búsqueda
+
+| Término | Qué es | Ejemplo en el proyecto |
+|---|---|---|
+| **Embedding** | Texto convertido en un vector de números; textos con significado parecido dan vectores cercanos. | Cada chunk → 768 números con `gemini-embedding-001`. |
+| **Vector / dimensiones** | Lista de números; la cantidad de números son sus dimensiones (ejes del "mapa de significados"). | `vector(768)` en `documento_chunks`. |
+| **Similitud coseno** | Mide si dos vectores apuntan en la misma dirección: 1 = mismo significado; más bajo = menos relación. | `scripts/demo_embeddings.py`; campo `similitud` en `/search`. |
+| **Distancia coseno (`<=>`)** | Operador de pgvector; distancia = 1 − similitud. Se ordena por distancia para usar el índice. | `order by embedding <=> q` en `rag/busqueda.py`. |
+| **Búsqueda semántica** | Buscar por significado en lugar de por palabras exactas. | "me arrepentí" encuentra la sección de devoluciones. |
+| **Chunk / chunking** | Fragmento de un documento / proceso de cortarlo. Solo los chunks relevantes van al LLM. | 18 chunks, uno por sección `##`. |
+| **Overlap** | Solapamiento entre chunks consecutivos para no cortar una idea en la frontera. | 150 caracteres al partir secciones largas. |
+| **Token** | Unidad en que los LLMs leen texto (~¾ de palabra en español). Se cobra por token. | Chunk máx. 1000 caracteres ≈ 250 tokens. |
+| **Top-k** | Pedir los k resultados más parecidos. Siempre devuelve k, aunque ninguno sea relevante. | `/search?k=4`. |
+| **Umbral (threshold)** | Similitud mínima para considerar un resultado relevante. | Se definirá en la etapa 4 para responder "no sé". |
+| **pgvector** | Extensión de Postgres que agrega el tipo `vector` y búsqueda por similitud. | Instalada en el schema `extensions`. |
+| **HNSW / ANN** | Índice en forma de grafo para búsqueda aproximada de vecinos cercanos (*Approximate Nearest Neighbors*): no compara contra todos. | `idx_chunks_embedding`. |
+| **Embeddings asimétricos (task type)** | Indicar si el texto es un documento o una consulta para que el modelo los acerque mejor. | `RETRIEVAL_DOCUMENT` vs. `RETRIEVAL_QUERY`. |
+| **Matryoshka (MRL)** | Entrenamiento que permite recortar un embedding (3072 → 768) perdiendo poca calidad. | `outputDimensionality: 768`. |
+| **Normalización L2** | Escalar un vector a largo 1; así coseno = producto punto. | `normalizar_l2()`. |
+| **Normalización de texto** | Llevar el texto a una forma canónica (saltos de línea, espacios, Unicode NFC). | `normalizar()` en `chunking.py`. |
+| **Hash (sha256)** | Huella digital de un texto: mismo texto → mismo hash. | `contenido_hash` evita re-embeddear lo que no cambió. |
+| **Ingesta incremental** | Procesar solo lo nuevo o modificado. | 2ª ejecución: 0 embebidos. |
+| **Upsert** | Insertar o, si ya existe, actualizar. | `on conflict ... do update`. |
+| **Protocol** | "Interface" estructural de Python: cualquier clase con esos métodos cumple. | `EmbeddingProvider`, `Buscador`. |
+| **Factory** | Función que decide qué implementación concreta crear. | `crear_proveedor(settings)`. |
+| **Backoff exponencial + jitter** | Reintentar esperando cada vez más (1 s, 2 s, 4 s) con algo de azar. | `post_con_reintentos()`. |
+| **HTTP 429 / 402 / 5xx** | 429 = demasiadas requests (reintentar); 5xx = falla del servidor (reintentar); 402 = sin saldo (no reintentar). | Error 402 de la primera key de Gemini. |
+| **Tier gratuito / prepago** | Planes de la API de Gemini: gratis con límites vs. saldo cargado por adelantado. | Usamos una key de un proyecto sin facturación. |
+| **Connection pool** | Conjunto de conexiones abiertas que se reutilizan entre requests. | `AsyncConnectionPool` en el `lifespan`. |
+| **Lifespan** | Código que corre al arrancar y al apagar la app FastAPI. | Abre y cierra el pool. |
+| **MockTransport** | Transporte falso de httpx que intercepta requests en tests. Como `nock`/`msw`. | `tests/test_embeddings.py`. |
+| **Fixture autouse** | Fixture que pytest aplica a todos los tests automáticamente. | `sin_env_real` en `conftest.py`. |
+| **Guardrails** | Barreras para que el agente no se salga de su función ni invente. | Umbral + instrucciones + alcance (etapas 4 y 10). |
+| **Out-of-scope / jailbreak** | Pregunta fuera del dominio / intento deliberado de sacar al modelo de su rol. | "¿Capital de Francia?" al soporte del ERP. |

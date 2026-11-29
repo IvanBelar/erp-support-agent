@@ -34,3 +34,28 @@
 | **Manuales con front matter y secciones `##`** | Los metadatos permiten citar la fuente (documento + versión) y las secciones son el corte natural para el chunking. | Texto plano sin estructura. |
 | **Manuales coherentes con la base de datos** | Ej.: garantía "según la ficha del producto" → `garantia_meses`; cambio de dirección en `en_preparacion` requiere supervisor → `TCK-0006`. Permite preguntas que combinan RAG + tools. | Manuales genéricos sin relación con los datos. |
 | **Manuales en `data/manuales/`, no en `docs/`** | `docs/` es documentación del proyecto; `data/` es contenido que consume el sistema. | Mezclarlos. |
+
+## Etapa 3 — RAG: ingesta y búsqueda
+
+| Decisión | Por qué | Alternativas descartadas |
+|---|---|---|
+| **Chunking por sección `##`** | Cada sección trata un solo tema (los manuales se escribieron así): respeta los límites de significado. | Cortes fijos cada N caracteres (parten ideas a la mitad). |
+| **Máx. 1000 caracteres (~250 tokens) por chunk** | Las secciones reales miden 254–654 caracteres y entran enteras. El límite protege contra secciones largas futuras. Chico pierde contexto; grande diluye el embedding y gasta tokens. | 200 caracteres (fragmentos sin contexto) o el manual entero. |
+| **Overlap de 150 caracteres (~15 %)** | Si una sección larga se parte, la idea de la frontera aparece entera en al menos un chunk. | Sin overlap. |
+| **Título + sección antepuestos al texto embebido** | Un chunk corto queda ubicado en su tema ("Política de garantías > Qué no cubre"). | Embeddear solo el contenido. |
+| **`gemini-embedding-001` a 768 dimensiones** | El índice HNSW de pgvector admite hasta 2000 dimensiones; 768 ocupa 4× menos y pierde poca calidad (Matryoshka). | 3072 (sin índice HNSW posible con `vector`). |
+| **Key de Gemini en un proyecto nuevo sin facturación** | El proyecto anterior tenía saldo prepago agotado (402). El tier gratis alcanza; los datos son ficticios. | Cargar saldo; pasar a OpenAI. |
+| **Task types documento/consulta** | Embeddings asimétricos: mejoran la recuperación pregunta → respuesta. | Mismo tipo para ambos. |
+| **Capa de proveedores con `Protocol` + factory** | Cambiar Gemini ↔ OpenAI es editar `.env`. Tests con implementaciones falsas. | Llamar al SDK de Gemini directo desde el código. |
+| **Sin fallback automático en embeddings** | Vectores de modelos distintos no son comparables: comparar uno de OpenAI contra chunks de Gemini da basura sin error. Cambiar de proveedor = re-ingestar. El fallback va en el chat (etapa 4). | Fallback a OpenAI al fallar Gemini. |
+| **Columna `modelo_embedding` + filtro en la búsqueda** | Garantiza no mezclar vectores de modelos distintos y dispara la re-ingesta al cambiar de modelo. | No registrar el modelo. |
+| **httpx directo en vez del SDK de Google** | Una sola llamada REST; menos dependencias; se testea con `MockTransport`. | SDK `google-genai`. |
+| **Reintentos solo para 429/5xx/errores de red, con backoff + jitter** | Son fallas transitorias; 402/400/401 no se arreglan reintentando. | Reintentar todo / no reintentar. |
+| **Ingesta incremental por hash + modelo; solo la versión vigente** | No paga embeddings repetidos; al subir de versión se borran los chunks viejos. | Borrar y re-embeddear todo cada vez. |
+| **Vectores enviados como texto `[...]` con cast a `extensions.vector`** | Evita otra dependencia (paquete `pgvector` de Python) para algo de una línea. | Paquete `pgvector`. |
+| **psycopg 3 async + `AsyncConnectionPool` en el lifespan** | Driver oficial, async, sin ORM sobre las consultas vectoriales. El pool evita abrir una conexión por request. | asyncpg, SQLAlchemy, `supabase-py` (usa la Data API que cerramos). |
+| **Session pooler de Supabase** | La conexión directa es solo IPv6. | Direct connection; transaction pooler. |
+| **`/search` como GET con validación (`q` 3–500, `k` 1–10)** | Fácil de probar desde el navegador y `/docs`; los límites evitan abusos y costos. | POST sin validación. |
+| **`Buscador` inyectado con `Depends`** | El test de `/search` usa un buscador falso: sin DB ni red. | Acceder al pool directamente en el endpoint. |
+| **`conftest.py` con fixture autouse que ignora el `.env` real** | Detectamos que el lifespan abría una conexión real durante los tests. | Confiar en que cada test lo recuerde. |
+| **Event loop Selector en Windows** | psycopg async no funciona con el loop Proactor por defecto de Windows. | — |
