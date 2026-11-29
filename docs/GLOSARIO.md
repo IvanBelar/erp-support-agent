@@ -28,3 +28,10 @@ Término · explicación simple · ejemplo en este proyecto.
 | **TestClient** | Cliente HTTP que llama a la app FastAPI en memoria, sin levantar servidor. Como `supertest` en Node. | `client.get("/health")` |
 | **Conventional Commits** | Convención de mensajes de commit con prefijo de tipo (`feat:`, `fix:`, `test:`, `docs:`). | `feat: setup inicial con FastAPI y /health` |
 | **Supply chain attack** | Ataque mediante dependencias: un paquete malicioso o con nombre parecido (typosquatting) que instalas sin verificar. | No instalamos `httpx2` a ciegas solo porque lo sugería un warning. |
+| **Liveness vs. readiness** | *Liveness* (`/health`): "¿el proceso está vivo?", no toca servicios externos. *Readiness* (`/ready`): "¿puedo atender tráfico?", sí revisa DB/LLM. Si el liveness dependiera de Gemini, una caída de Gemini haría que el orquestador reinicie un servidor sano. | Hoy solo existe `/health`; `/ready` se puede sumar cuando haya DB. |
+| **Orquestador** | Sistema que ejecuta y vigila contenedores/procesos y los reinicia si fallan (Docker, Kubernetes, Cloud Run). Usa los health checks para decidir. | Consultaría `/health` cada pocos segundos. |
+| **Mock / fake** | Objeto falso que reemplaza a uno real en los tests y devuelve respuestas predefinidas (*canned responses*). | En la etapa 4, un `FakeLLM` reemplaza a Claude vía `dependency_overrides`: tests gratis y rápidos. |
+| **Determinista** | Mismo input → siempre el mismo output. Un LLM real no lo es; por eso en tests unitarios se usa un mock. | El `FakeLLM` siempre responde lo mismo. |
+| **Dependencias transitivas** | Las dependencias de tus dependencias. | Declaramos 3 en `pyproject.toml`, pero `uv.lock` fija ~31 paquetes. |
+| **Version range vs. pinned version** | Rango (`fastapi>=0.165.0`) = "esta o cualquier mayor"; *pinned* = versión exacta. `pyproject.toml` declara rangos, `uv.lock` fija exactas (con hash). | Por eso se commitea `uv.lock`: *reproducible builds*. |
+| **Reproducible build** | Instalar/compilar en cualquier máquina y en cualquier momento da exactamente el mismo resultado. | `uv sync` con el `uv.lock` commiteado. |
