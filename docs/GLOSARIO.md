@@ -35,3 +35,26 @@ Término · explicación simple · ejemplo en este proyecto.
 | **Dependencias transitivas** | Las dependencias de tus dependencias. | Declaramos 3 en `pyproject.toml`, pero `uv.lock` fija ~31 paquetes. |
 | **Version range vs. pinned version** | Rango (`fastapi>=0.165.0`) = "esta o cualquier mayor"; *pinned* = versión exacta. `pyproject.toml` declara rangos, `uv.lock` fija exactas (con hash). | Por eso se commitea `uv.lock`: *reproducible builds*. |
 | **Reproducible build** | Instalar/compilar en cualquier máquina y en cualquier momento da exactamente el mismo resultado. | `uv sync` con el `uv.lock` commiteado. |
+
+## Etapa 2 — Datos ficticios
+
+| Término | Qué es | Ejemplo en el proyecto |
+|---|---|---|
+| **Datos estructurados** | Datos en tablas con columnas y tipos fijos; tienen respuestas exactas y se consultan con SQL. | Stock, pedidos, clientes → el agente los consultará con *tools*. |
+| **Datos no estructurados** | Texto libre (documentos, políticas, correos); se buscan por significado, no con `WHERE`. | Los 3 manuales → se consultarán con RAG. |
+| **RAG (Retrieval-Augmented Generation)** | Buscar fragmentos relevantes en documentos y dárselos al LLM como contexto para que responda basado en ellos. | Etapas 3 y 4 sobre `data/manuales/`. |
+| **Seed (datos semilla)** | Datos iniciales que se cargan para desarrollar y probar. | `db/02_seed.sql`. |
+| **Caso borde (edge case)** | Situación poco común que suele romper sistemas; se crea a propósito para probarla. | Hidrolavadora agotada sin sobre pedido; clientes "El Tornillo" vs "El Tornillo Feliz". |
+| **Fallback** | Plan B cuando el camino principal no da resultado. | Si el stock es 0, consultar `productos_sobre_pedido`. |
+| **Clave foránea (FK)** | Columna que apunta a la clave primaria de otra tabla; la DB impide referencias a filas inexistentes. | `pedidos.cliente_id → clientes.id`. |
+| **Restricción CHECK** | Regla que la DB valida en cada insert/update. | `estado in ('pendiente', ...)`; `precio >= 0`. |
+| **Código de negocio vs. id interno** | El id es técnico; el código (`PED-2026-0001`) es el que usan las personas y el LLM. | Las tools buscarán por código. |
+| **Idempotente** | Ejecutarlo 1 o N veces deja el mismo resultado. | `create table if not exists`; el seed hace `truncate` primero. |
+| **Transacción** | Bloque de operaciones que se aplica entero o no se aplica (todo o nada). | `begin; ... commit;` en el seed. |
+| **`numeric` vs. `float`** | `numeric` es exacto; `float` tiene errores de redondeo. Dinero siempre en `numeric`. | `precio numeric(12,2)`. |
+| **RLS (Row Level Security)** | Permisos por fila dentro de Postgres. Activado sin políticas = nadie accede por la API pública. | Activado en las 7 tablas. |
+| **Roles `anon` / `authenticated`** | Roles de Postgres que usa la Data API de Supabase para visitantes y usuarios logueados. | Les hicimos `revoke all`. |
+| **Defensa en profundidad** | Varias barreras de seguridad independientes; si una falla, la otra frena. | `revoke` + RLS. |
+| **Front matter** | Bloque de metadatos `---` al inicio de un markdown. | `documento`, `version`, `fecha_vigencia` en cada manual. |
+| **Metadatos (en RAG)** | Datos sobre el documento que viajan con cada fragmento; permiten citar la fuente y filtrar. | En la etapa 3 cada chunk guardará documento, sección y versión. |
+| **`pytest.mark.parametrize`** | Ejecuta el mismo test con distintos valores. Como `test.each` en Jest. | Un test por manual en `tests/test_datos.py`. |
