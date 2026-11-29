@@ -1,0 +1,33 @@
+[project]
+name = "erp-support-agent"
+version = "0.1.0"
+description = "Asistente de soporte (RAG + agente con tool calling) para un ERP ficticio de una distribuidora de herramientas eléctricas."
+readme = "README.md"
+authors = [
+    { name = "Ivan Belardinelli", email = "ivan.belar.14@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165.0",
+    "pydantic-settings>=2.16.3",
+    "uvicorn[standard]>=0.55.0",
+]
+
+# Comando de consola: `uv run erp-support-agent` levanta el servidor
+# (equivale a un "scripts.start" de package.json).
+[project.scripts]
+erp-support-agent = "erp_support_agent.main:run"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",   # requerido por fastapi.testclient.TestClient
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
