@@ -19,3 +19,6 @@ build/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Notas personales de trabajo con el agente (no se publican)
+CLAUDE.md

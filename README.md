@@ -1,6 +1,6 @@
 # erp-support-agent
 
-Asistente de soporte (RAG + agente con tool calling) para el ERP **ficticio** de una distribuidora de herramientas eléctricas. Proyecto de portafolio; ver el plan completo en [CLAUDE.md](CLAUDE.md).
+Asistente de soporte (RAG + agente con tool calling) para el ERP **ficticio** de una distribuidora de herramientas eléctricas. Proyecto de portafolio construido por etapas (setup → RAG → agente → memoria → observabilidad → evals → MCP → seguridad).
 
 > README completo (ES/EN, arquitectura, evals) llega en la etapa 10.
 
