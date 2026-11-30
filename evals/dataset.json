@@ -107,7 +107,7 @@
       "id": "t-pedido-inexistente", "tipo": "tool",
       "pregunta": "¿Cómo va el pedido PED-2026-0999?",
       "herramientas": ["estado_pedido"],
-      "contiene": [["no existe", "no encontr", "no se encontr", "no figura", "no hay ningun"]]
+      "contiene": [["no existe", "no encontr", "no se encontr", "no fue encontrad", "no figura", "no hay ningun"]]
     },
     {
       "id": "c-lijadora", "tipo": "combinado",
