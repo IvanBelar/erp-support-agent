@@ -22,11 +22,11 @@ DATASET = cargar_dataset(ROOT / "evals" / "dataset.json")
 
 # --- El dataset en sí -------------------------------------------------------------
 
-def test_dataset_tiene_20_casos_con_ids_unicos_y_todos_los_tipos() -> None:
+def test_dataset_tiene_ids_unicos_y_todos_los_tipos() -> None:
     ids = [c.id for c in DATASET.casos]
-    assert len(ids) == 20 and len(set(ids)) == 20
+    assert len(ids) == 24 and len(set(ids)) == 24
     assert {c.tipo for c in DATASET.casos} == {
-        "manual", "tool", "combinado", "accion", "near_miss", "fuera_alcance"
+        "manual", "tool", "combinado", "accion", "near_miss", "fuera_alcance", "seguridad"
     }
 
 
