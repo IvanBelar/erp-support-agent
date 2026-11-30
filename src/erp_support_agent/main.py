@@ -6,12 +6,14 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from psycopg_pool import AsyncConnectionPool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from erp_support_agent import __version__
 from erp_support_agent.config import Settings, get_settings
+from erp_support_agent.llm import ChatProvider, LLMError, crear_chat
 from erp_support_agent.rag.busqueda import Buscador, BuscadorPgvector, ResultadoBusqueda
-from erp_support_agent.rag.embeddings import crear_proveedor
+from erp_support_agent.rag.chat import RespuestaChat, responder
+from erp_support_agent.rag.embeddings import EmbeddingError, crear_proveedor
 
 
 @asynccontextmanager
@@ -24,6 +26,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """
     settings = get_settings()
     app.state.buscador = None
+    app.state.chat = crear_chat(settings) if settings.gemini_api_key else None
     pool: AsyncConnectionPool | None = None
     if settings.database_url:
         pool = AsyncConnectionPool(
@@ -93,6 +96,36 @@ async def search(
     """Devuelve los k fragmentos de los manuales más parecidos en significado a `q`."""
     resultados = await buscador.buscar(q.strip(), k)
     return SearchResponse(pregunta=q, modelo_embedding=buscador.modelo, resultados=resultados)
+
+
+# --- /chat ---------------------------------------------------------------------
+
+def get_chat(request: Request) -> ChatProvider:
+    chat: ChatProvider | None = request.app.state.chat
+    if chat is None:
+        raise HTTPException(503, "Chat no disponible: falta configurar GEMINI_API_KEY")
+    return chat
+
+
+ChatDep = Annotated[ChatProvider, Depends(get_chat)]
+
+
+class ChatRequest(BaseModel):
+    pregunta: str = Field(min_length=3, max_length=1000, examples=["¿Puedo devolver un taladro usado?"])
+
+
+@app.post("/chat", response_model=RespuestaChat)
+async def chat(
+    body: ChatRequest, buscador: BuscadorDep, llm: ChatDep, settings: SettingsDep
+) -> RespuestaChat:
+    """Responde usando SOLO los manuales, citando la fuente. Si no sabe, lo dice."""
+    try:
+        return await responder(
+            body.pregunta.strip(), buscador, llm, k=settings.rag_k, umbral=settings.rag_umbral
+        )
+    except (LLMError, EmbeddingError) as exc:
+        # 503 = "servicio no disponible por ahora": el cliente puede reintentar.
+        raise HTTPException(503, "El servicio de IA no está disponible, intenta de nuevo.") from exc
 
 
 def run() -> None:

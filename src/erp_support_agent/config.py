@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     # tardaba >45 s; con "low" ~2 s. None = no enviar el parámetro.
     llm_thinking_level: Literal["minimal", "low", "medium", "high"] | None = "low"
 
+    # RAG: cuántos chunks recuperar y similitud mínima para considerarlos relevantes.
+    # 0.68 sale de scripts/calibrar_umbral.py (dentro ≥ 0.711; casi ≤ 0.653).
+    rag_k: int = 4
+    rag_umbral: float = 0.68
+
 
 @lru_cache
 def get_settings() -> Settings:
