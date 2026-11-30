@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     memoria_presupuesto_tokens: int = 1500
     memoria_max_mensajes: int = 10
 
+    # Servidor MCP: solo lectura por defecto. Con true se expone también crear_ticket
+    # (y la aprobación humana queda en manos del cliente MCP, p. ej. Claude Desktop).
+    mcp_permitir_escritura: bool = False
+
 
 @lru_cache
 def get_settings() -> Settings:
