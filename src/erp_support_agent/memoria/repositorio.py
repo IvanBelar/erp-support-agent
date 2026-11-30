@@ -27,6 +27,52 @@ class Memoria(Protocol):
     async def tomar_accion(self, accion_id: str) -> tuple[uuid.UUID, AccionPendiente] | None: ...
 
 
+class MemoriaEnRAM:
+    """Misma interfaz que MemoriaPostgres, pero en un diccionario.
+
+    Para tests y desarrollo sin base. No sirve en producción: se pierde al
+    reiniciar y no se comparte entre procesos.
+    """
+
+    def __init__(self) -> None:
+        self.conversaciones: dict[uuid.UUID, dict] = {}
+        self.acciones: dict[str, tuple[uuid.UUID, AccionPendiente, bool]] = {}
+
+    async def crear_conversacion(self) -> uuid.UUID:
+        conv_id = uuid.uuid4()
+        self.conversaciones[conv_id] = {"resumen": None, "hasta": 0, "mensajes": []}
+        return conv_id
+
+    async def existe(self, conversacion_id: uuid.UUID) -> bool:
+        return conversacion_id in self.conversaciones
+
+    async def cargar(self, conversacion_id: uuid.UUID) -> EstadoConversacion:
+        c = self.conversaciones[conversacion_id]
+        return EstadoConversacion(c["resumen"], c["hasta"], [m for m in c["mensajes"] if m.seq > c["hasta"]])
+
+    async def agregar_mensajes(self, conversacion_id: uuid.UUID, mensajes: list[tuple[str, str]]) -> None:
+        lista = self.conversaciones[conversacion_id]["mensajes"]
+        for rol, texto in mensajes:
+            lista.append(MensajeGuardado(len(lista) + 1, rol, texto, estimar_tokens(texto)))
+
+    async def guardar_resumen(self, conversacion_id: uuid.UUID, resumen: str, hasta_seq: int) -> None:
+        self.conversaciones[conversacion_id].update(resumen=resumen, hasta=hasta_seq)
+
+    async def guardar_accion(
+        self, conversacion_id: uuid.UUID, accion: AccionPendiente, ttl_s: int = 600
+    ) -> AccionPendiente:
+        guardada = accion.model_copy(update={"id": secrets.token_urlsafe(16)})
+        self.acciones[guardada.id] = (conversacion_id, guardada, False)
+        return guardada
+
+    async def tomar_accion(self, accion_id: str) -> tuple[uuid.UUID, AccionPendiente] | None:
+        item = self.acciones.get(accion_id)
+        if item is None or item[2]:
+            return None
+        self.acciones[accion_id] = (item[0], item[1], True)
+        return item[0], item[1]
+
+
 class MemoriaPostgres:
     def __init__(self, pool: AsyncConnectionPool) -> None:
         self._pool = pool

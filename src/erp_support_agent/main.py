@@ -1,5 +1,6 @@
 """Punto de entrada HTTP de la aplicación (FastAPI)."""
 
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
@@ -9,15 +10,18 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field
 
 from erp_support_agent import __version__
-from erp_support_agent.agente.bucle import EjecutorHerramientas, ResultadoAgente, ejecutar_agente
-from erp_support_agent.agente.confirmaciones import (
-    AlmacenConfirmaciones,
-    ResultadoConfirmacion,
-    resolver,
-)
+from erp_support_agent.agente.bucle import EjecutorHerramientas
+from erp_support_agent.agente.confirmaciones import ResultadoConfirmacion
 from erp_support_agent.agente.herramientas import ContextoHerramientas
+from erp_support_agent.agente.servicio import (
+    ConversacionNoEncontrada,
+    RespuestaAgente,
+    atender,
+    confirmar,
+)
 from erp_support_agent.config import Settings, get_settings
 from erp_support_agent.llm import ChatProvider, LLMError, crear_chat
+from erp_support_agent.memoria.repositorio import Memoria, MemoriaPostgres
 from erp_support_agent.rag.busqueda import Buscador, BuscadorPgvector, ResultadoBusqueda
 from erp_support_agent.rag.chat import RespuestaChat, responder
 from erp_support_agent.rag.embeddings import EmbeddingError, crear_proveedor
@@ -34,7 +38,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     app.state.buscador = None
     app.state.ejecutor = None
-    app.state.confirmaciones = AlmacenConfirmaciones()
+    app.state.memoria = None
     app.state.chat = crear_chat(settings) if settings.gemini_api_key else None
     pool: AsyncConnectionPool | None = None
     if settings.database_url:
@@ -46,6 +50,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.ejecutor = EjecutorHerramientas(
             contexto=ContextoHerramientas(pool, app.state.buscador, settings.rag_umbral)
         )
+        app.state.memoria = MemoriaPostgres(pool)
     yield
     if pool:
         await pool.close()
@@ -149,31 +154,42 @@ def get_ejecutor(request: Request) -> EjecutorHerramientas:
     return ejecutor
 
 
-def get_confirmaciones(request: Request) -> AlmacenConfirmaciones:
-    return request.app.state.confirmaciones
+def get_memoria(request: Request) -> Memoria:
+    memoria: Memoria | None = request.app.state.memoria
+    if memoria is None:
+        raise HTTPException(503, "Memoria no disponible: falta configurar DATABASE_URL")
+    return memoria
 
 
 EjecutorDep = Annotated[EjecutorHerramientas, Depends(get_ejecutor)]
-ConfirmacionesDep = Annotated[AlmacenConfirmaciones, Depends(get_confirmaciones)]
+MemoriaDep = Annotated[Memoria, Depends(get_memoria)]
 
 
 class AgenteRequest(BaseModel):
     pregunta: str = Field(min_length=2, max_length=1000, examples=["¿Cómo va el pedido PED-2026-0003?"])
+    conversacion_id: uuid.UUID | None = Field(
+        default=None, description="Omitir para empezar una conversación nueva; enviarlo para continuarla."
+    )
 
 
-@app.post("/agente", response_model=ResultadoAgente)
+@app.post("/agente", response_model=RespuestaAgente)
 async def agente(
-    body: AgenteRequest, llm: ChatDep, ejecutor: EjecutorDep, confirmaciones: ConfirmacionesDep
-) -> ResultadoAgente:
-    """Agente con herramientas. Las acciones sensibles vuelven como `accion_pendiente`
-    y se ejecutan solo vía POST /agente/confirmar."""
+    body: AgenteRequest, llm: ChatDep, ejecutor: EjecutorDep, memoria: MemoriaDep, settings: SettingsDep
+) -> RespuestaAgente:
+    """Agente con herramientas y memoria. Devuelve `conversacion_id` para continuar.
+    Las acciones sensibles vuelven como `accion_pendiente` y se ejecutan solo vía
+    POST /agente/confirmar."""
     try:
-        resultado = await ejecutar_agente(body.pregunta.strip(), llm, ejecutor)
+        return await atender(
+            body.pregunta.strip(), body.conversacion_id,
+            llm=llm, ejecutor=ejecutor, memoria=memoria,
+            presupuesto_tokens=settings.memoria_presupuesto_tokens,
+            max_mensajes=settings.memoria_max_mensajes,
+        )
+    except ConversacionNoEncontrada as exc:
+        raise HTTPException(404, "La conversación no existe.") from exc
     except (LLMError, EmbeddingError) as exc:
         raise HTTPException(503, "El servicio de IA no está disponible, intenta de nuevo.") from exc
-    if resultado.accion_pendiente:
-        resultado.accion_pendiente = confirmaciones.guardar(resultado.accion_pendiente)
-    return resultado
 
 
 class ConfirmarRequest(BaseModel):
@@ -183,13 +199,13 @@ class ConfirmarRequest(BaseModel):
 
 @app.post("/agente/confirmar", response_model=ResultadoConfirmacion)
 async def confirmar_accion(
-    body: ConfirmarRequest, ejecutor: EjecutorDep, confirmaciones: ConfirmacionesDep
+    body: ConfirmarRequest, ejecutor: EjecutorDep, memoria: MemoriaDep
 ) -> ResultadoConfirmacion:
     """El humano aprueba (o rechaza) una acción pendiente. Cada id sirve una sola vez."""
-    accion = confirmaciones.tomar(body.accion_id)
-    if accion is None:
+    resultado = await confirmar(body.accion_id, body.confirmar, ejecutor=ejecutor, memoria=memoria)
+    if resultado is None:
         raise HTTPException(404, "La acción no existe, ya se usó o venció. Vuelve a pedirla.")
-    return await resolver(accion, body.confirmar, ejecutor)
+    return resultado
 
 
 def run() -> None:

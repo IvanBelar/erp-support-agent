@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     rag_k: int = 4
     rag_umbral: float = 0.68
 
+    # Memoria: cuánto historial reciente entra completo al prompt (el resto se resume)
+    memoria_presupuesto_tokens: int = 1500
+    memoria_max_mensajes: int = 10
+
 
 @lru_cache
 def get_settings() -> Settings:
