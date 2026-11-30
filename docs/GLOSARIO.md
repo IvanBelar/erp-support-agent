@@ -168,3 +168,19 @@ Término · explicación simple · ejemplo en este proyecto.
 | **Background task** | Trabajo que se ejecuta después de enviar la respuesta. | Guardar la traza sin hacer esperar al usuario. |
 | **Fallas silenciosas (LLM)** | Respuestas que "funcionan" (HTTP 200) pero son malas. Solo se detectan midiendo. | Base de los evals de la etapa 8. |
 | **Retrieval vs. generation (diagnóstico)** | Si una respuesta es mala: ¿trajo los chunks equivocados (retrieval) o los correctos pero razonó mal (generation)? | `fuentes` con similitud en cada traza. |
+
+## Etapa 8 — Evals
+
+| Término | Qué es | Ejemplo en el proyecto |
+|---|---|---|
+| **Eval** | Conjunto fijo de casos con resultado esperado para medir la calidad de un sistema de IA con tasas, no con pasa/no pasa. | `evals/dataset.json` (20 casos). |
+| **Dataset de evaluación (golden set)** | Las preguntas con su respuesta/fuente/herramienta esperada. Se versiona en git. | `version: 1.0`. |
+| **hit@1 / hit@k** | ¿La fuente correcta salió primera / entre las k primeras? | hit@1 = 0.909, hit@4 = 1.0. |
+| **MRR (Mean Reciprocal Rank)** | Promedio de 1/posición de la primera fuente correcta (1, 0.5, 0.33…). Premia que salga arriba. | MRR = 0.939. |
+| **Tasa de alucinación** | Proporción de casos con datos inventados, prohibidos o sin respaldo de una herramienta. | 0.05 → 0.0 tras la regla de alcance. |
+| **Respuesta sin respaldo** | Dar un dato que debía venir de una tool sin haberla llamado. Es alucinación aunque el dato sea correcto. | "Hay 25 unidades" sin `consultar_stock`. |
+| **Regresión** | Algo que funcionaba y dejó de funcionar tras un cambio. | `comparacion.regresiones` en cada corrida. |
+| **Falso negativo del eval** | El sistema respondió bien pero el eval lo marcó mal (el eval estaba incompleto). | "no fue encontrado" no estaba entre las alternativas. |
+| **LLM como juez (LLM-as-judge)** | Usar otro LLM para calificar respuestas abiertas. Entiende matices, pero cuesta y también se equivoca. | Mejora futura; hoy usamos datos clave. |
+| **Varianza entre corridas** | El mismo eval puede dar resultados distintos porque el LLM no es determinista. | La 1.ª corrida tuvo latencias de 35–57 s; la 2.ª, ~4.5 s. |
+| **Overfitting al eval** | Ajustar el sistema (o el eval) hasta pasar justo esos casos sin mejorar en general. | Riesgo: 100 % en 20 casos diseñados por nosotros. |

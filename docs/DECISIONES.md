@@ -135,3 +135,19 @@
 | **Errores: solo el tipo (`LLMError`), nunca el mensaje ni el stacktrace** | Pueden contener datos internos o credenciales. | Guardar el mensaje completo. |
 | **`/metrics` con ventana configurable (1–720 h), p50/p95** | El promedio esconde los casos lentos; el p95 los muestra. | Solo promedio. |
 | **Costo del agente con el precio del último modelo usado** | Aproximación: si hubo fallback a mitad del bucle, el costo exacto requeriría tokens por turno. | Registrar costo por turno (mejora futura). |
+
+## Etapa 8 — Evals
+
+| Decisión | Por qué | Alternativas descartadas |
+|---|---|---|
+| **20 casos que cubren todos los tipos** (manual, tool, combinado, acción, near-miss, fuera de alcance) | Un eval con solo casos fáciles siempre da 100 %; los casos borde de la etapa 2 se reutilizan. | Solo preguntas de manuales. |
+| **Puntaje por datos clave (sin tildes ni mayúsculas, con alternativas)** | Determinista, gratis e instantáneo; suficiente para hechos concretos. | Coincidencia exacta (inútil) o LLM-as-judge (costo extra, también falla). |
+| **Sin alternativas triviales como `"no "`** | Un eval que no puede fallar no mide nada. | — |
+| **"Dato sin respaldo de tool" cuenta como alucinación** | Un dato correcto pero no consultado es un riesgo (pudo venir de la memoria o inventarse). | Solo comparar el texto. |
+| **Tests que validan el propio dataset** (fuentes y tools existen) | Si se renombra una sección, el eval no se rompe en silencio. | Confiar en el JSON. |
+| **Retrieval evaluado aparte (solo embeddings)** | Casi gratis, rápido, y separa fallas de retrieval de fallas de generación. | Evaluar todo solo vía el agente. |
+| **Re-calibración del umbral en cada corrida** | Confirma o corrige el 0.68 de la etapa 4 con nuevas preguntas (sugerido: 0.685). | Umbral fijo sin revisar. |
+| **Resultados versionados en `evals/resultados/` con config y versión del prompt** | Permite comparar entre versiones y detectar regresiones en el historial de git. | Imprimir y olvidar. |
+| **Pausa de 4 s entre casos** | Respetar el límite de requests por minuto del tier gratis. | Paralelizar (rate limit 429). |
+| **Antes de arreglar, leer la respuesta real** | La 1.ª corrida tuvo 2 fallos: uno era del eval (falso negativo) y otro del agente (respondió "París"). Se arreglan cosas distintas. | Ajustar el eval hasta que pase. |
+| **Regla 0 de alcance en el prompt del agente** | El agente no usó tools para "capital de Francia", así que el umbral del RAG nunca se aplicó. | Confiar en que el agente "se dé cuenta". |
