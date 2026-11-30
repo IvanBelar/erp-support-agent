@@ -153,3 +153,18 @@ Término · explicación simple · ejemplo en este proyecto.
 | **Operación atómica** | Se ejecuta entera o no se ejecuta; nadie ve un estado intermedio. | `update … where usada_en is null … returning` en `tomar_accion()`. |
 | **Degradación elegante** | Si una parte falla, el sistema sigue funcionando con menos capacidades. | Si el resumen falla, se responde igual con la ventana. |
 | **Correferencia** | Resolver a qué se refiere "ese", "él", "el pedido": requiere memoria. | "¿De qué ciudad es ese cliente?". |
+
+## Etapa 7 — Observabilidad
+
+| Término | Qué es | Ejemplo en el proyecto |
+|---|---|---|
+| **Observabilidad** | Poder entender qué pasó dentro del sistema a partir de lo que registra. | Tabla `trazas` + `/metrics`. |
+| **Traza** | Registro de un request con todo su recorrido: entrada, pasos, resultado, tiempos. | Una fila por request a `/chat`, `/agente`, `/confirmar`. |
+| **Latencia p50 / p95** | Percentiles: el 50 % / 95 % de los requests tardó menos que ese valor. El p95 muestra la experiencia de los usuarios con peor suerte; el promedio la esconde. | `latencia_p95_ms` en `/metrics`. |
+| **Tasa de error / sin información / fallback** | Proporción de requests que fallaron / dijeron "no sé" / usaron el modelo de respaldo. | `tasa_fallback` alta = modelo principal saturado. |
+| **Costo estimado por request** | Tokens × precio por millón del modelo. La salida (incluido el "thinking") cuesta varias veces más que la entrada. | `costo_usd` con `observabilidad/precios.py`. |
+| **Versión del prompt** | Huella (hash) del system prompt; permite comparar métricas antes y después de cambiarlo. | `prompt_version`. |
+| **Enmascaramiento (redaction)** | Reemplazar datos sensibles por marcadores antes de guardarlos en logs. | `[EMAIL]`, `[CUIT]`, `[SECRETO]`. |
+| **Background task** | Trabajo que se ejecuta después de enviar la respuesta. | Guardar la traza sin hacer esperar al usuario. |
+| **Fallas silenciosas (LLM)** | Respuestas que "funcionan" (HTTP 200) pero son malas. Solo se detectan midiendo. | Base de los evals de la etapa 8. |
+| **Retrieval vs. generation (diagnóstico)** | Si una respuesta es mala: ¿trajo los chunks equivocados (retrieval) o los correctos pero razonó mal (generation)? | `fuentes` con similitud en cada traza. |

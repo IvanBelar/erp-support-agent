@@ -119,3 +119,19 @@
 | **`select … for update` al agregar mensajes** | Evita que dos requests simultáneos de la misma conversación usen el mismo `seq`. | Confiar en que no haya concurrencia. |
 | **Repository pattern con `MemoriaPostgres` y `MemoriaEnRAM`** | Tests rápidos sin DB; el servicio no conoce SQL. | SQL dentro de los endpoints. |
 | **Registrar en la conversación el resultado de cada confirmación** | El agente puede responder después "¿qué ticket se creó?". | Confirmaciones fuera del historial. |
+
+## Etapa 7 — Observabilidad
+
+| Decisión | Por qué | Alternativas descartadas |
+|---|---|---|
+| **Trazas en una tabla de Postgres** | Ya tenemos Supabase; las métricas salen con SQL (`percentile_cont`, `filter`). Suficiente para este volumen. | Langfuse/LangSmith/OpenTelemetry (más potentes, más infraestructura). |
+| **Guardar la pregunta enmascarada + versión del prompt, no el prompt completo** | El prompt completo pesa miles de tokens por fila y contiene datos de clientes. La versión permite comparar comportamientos entre cambios de prompt. | Guardar el prompt entero. |
+| **Enmascarar emails, CUIT, teléfonos, claves y URLs de DB** | Un log es una copia de los datos con menos protección. Sin "+", los teléfonos se confundirían con fechas. | Guardar todo tal cual. |
+| **Estado `sin_informacion` separado de `error`** | "No sé" no es una falla técnica, pero una tasa alta indica umbral mal calibrado o manuales incompletos. | Contar todo como "ok". |
+| **Guardar similitud de cada fuente** | Permite distinguir fallas de retrieval de fallas de generación. | Solo guardar la respuesta. |
+| **Costo estimado con precios de referencia del tier pago** | Aunque usamos el tier gratis, la pregunta de producción es "¿cuánto costaría?". Precios en un solo archivo, con fuente y fecha. | No medir costo. |
+| **Trazas en BackgroundTasks en el camino feliz; síncronas en errores** | El usuario no espera al log. Bug encontrado por un test: con `HTTPException`, FastAPI no ejecuta las BackgroundTasks y se perdían justo las trazas de error. | Todo síncrono / todo en background. |
+| **Si guardar la traza falla, el request no falla** | La observabilidad nunca debe romper el producto. | Propagar el error. |
+| **Errores: solo el tipo (`LLMError`), nunca el mensaje ni el stacktrace** | Pueden contener datos internos o credenciales. | Guardar el mensaje completo. |
+| **`/metrics` con ventana configurable (1–720 h), p50/p95** | El promedio esconde los casos lentos; el p95 los muestra. | Solo promedio. |
+| **Costo del agente con el precio del último modelo usado** | Aproximación: si hubo fallback a mitad del bucle, el costo exacto requeriría tokens por turno. | Registrar costo por turno (mejora futura). |
