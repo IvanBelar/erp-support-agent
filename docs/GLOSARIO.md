@@ -112,3 +112,23 @@ Término · explicación simple · ejemplo en este proyecto.
 | **Retrieval / generation** | Las dos mitades del RAG: recuperar fragmentos / generar la respuesta con ellos. | `buscador.buscar()` / `llm.generar()`. |
 | **Near-miss** | Pregunta que suena del dominio pero cuya respuesta no está en las fuentes. | "¿Cuál es el horario de atención?". |
 | **Prompt injection (básica)** | Texto malicioso que intenta dar órdenes al modelo. Primera defensa: marcar las fuentes como datos, no instrucciones. | Regla 5 + etiquetas `<fuente>`. |
+
+## Etapa 5 — Agente con tool calling
+
+| Término | Qué es | Ejemplo en el proyecto |
+|---|---|---|
+| **Tool calling / function calling** | El LLM no ejecuta nada: responde "quiero llamar a X con estos argumentos" y tu código decide si lo ejecuta. | `LlamadaTool("estado_pedido", {"numero": "PED-2026-0003"})`. |
+| **Agente** | LLM + herramientas + un bucle que le permite decidir varios pasos hasta resolver la tarea. | `ejecutar_agente()`. |
+| **Bucle del agente (agent loop)** | LLM decide → código ejecuta tool → resultado al LLM → repetir hasta respuesta final. | Máximo 6 vueltas. |
+| **JSON Schema (de una tool)** | Contrato que describe los argumentos de la tool; el LLM lo lee para saber qué mandar. Lo genera Pydantic. | `CrearTicketArgs.model_json_schema()`. |
+| **Límite de pasos** | Corta el bucle si el agente no termina; evita bucles infinitos y gasto descontrolado. | `estado="limite_pasos"`. |
+| **Timeout por herramienta** | Tiempo máximo de ejecución de una tool. | 10 s con `asyncio.wait_for`. |
+| **Human-in-the-loop** | Una persona aprueba las acciones sensibles antes de ejecutarlas. | `crear_ticket` → `/agente/confirmar`. |
+| **Acción sensible** | Acción que modifica datos o tiene consecuencias (escribe, borra, cobra). | `sensible=True` en `crear_ticket`. |
+| **TTL (time to live)** | Tiempo de vida de un dato antes de vencer. | Confirmaciones vencen a los 10 minutos. |
+| **Idempotencia / uso único** | Una confirmación sirve una sola vez: no se puede crear el mismo ticket dos veces reusando el id. | `AlmacenConfirmaciones.tomar()` borra al leer. |
+| **Thought signature** | Firma que Gemini 3 adjunta a sus llamadas a tools; hay que reenviarla en la vuelta siguiente. | `TurnoLLM.crudo`. |
+| **SQL injection** | Ataque que mete código SQL en un dato de entrada. Defensa: consultas parametrizadas. | `%(q)s` en todas las tools. |
+| **Minimización de datos** | Devolver solo los datos necesarios; lo que no llega al LLM no se puede filtrar. | `buscar_cliente` no devuelve email ni teléfono. |
+| **Tests de integración** | Prueban contra servicios reales (Supabase). Opt-in para no gastar ni depender de la red. | `RUN_INTEGRATION=1 uv run pytest tests/integracion`. |
+| **Context engineering** | Diseñar qué entra al contexto del LLM (instrucciones, tools, datos) y cuánto cuesta. | Las 5 tools suman ~2000 tokens por vuelta. |

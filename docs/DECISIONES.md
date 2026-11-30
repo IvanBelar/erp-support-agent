@@ -80,3 +80,24 @@
 | **Frase exacta de "no sé" (`NO_SE`)** | Permite detectarla en el código y devolver `encontro_informacion=false` sin fuentes. | Dejar que el modelo lo exprese libremente. |
 | **Validar citas en la salida** | Solo se devuelven fuentes con id existente; una cita inventada (`[7]`) se descarta. | Confiar en el texto del modelo. |
 | **Fallas del LLM/embeddings → HTTP 503** | Indica falla temporal del servicio; el cliente puede reintentar. No se filtran detalles internos. | 500 con el error crudo. |
+
+## Etapa 5 — Agente con tool calling
+
+| Decisión | Por qué | Alternativas descartadas |
+|---|---|---|
+| **Contrato de cada tool con Pydantic** | Una sola clase genera el JSON Schema para el LLM y valida lo que el LLM manda. | Escribir el schema a mano y validar aparte. |
+| **Respuestas de tools con señales explícitas** (`encontrado`, `disponibilidad`, `ambiguo` + `instruccion`) | Sin huecos que el LLM rellene inventando; reglas del manual aplicadas en código. | Devolver filas crudas. |
+| **`dias_desde_el_pedido` calculado por Postgres** | Los LLMs se equivocan con aritmética de fechas. | Que el LLM calcule. |
+| **Limitación conocida: no hay fecha de entrega** | La política cuenta "desde la entrega"; usamos la fecha del pedido como aproximación. Agregar `fecha_entrega` a `pedidos` lo resolvería. | — |
+| **SQL parametrizado + escape de comodines LIKE** | El "usuario" de la tool es un LLM que pudo ser manipulado (prompt injection → SQL injection). | Concatenar strings. |
+| **Minimización de datos en `buscar_cliente`** | No exponer email/teléfono al LLM si no hace falta. | Devolver la fila completa. |
+| **Errores de tools devueltos al LLM como datos; detalle técnico solo al log** | El LLM puede corregir argumentos o explicar el problema; un stacktrace podría filtrar datos internos. | Lanzar la excepción / mandar el stacktrace. |
+| **Máx. 6 pasos y timeout de 10 s por tool** | Evitar bucles infinitos, latencia y gasto descontrolado. | Sin límites. |
+| **Acciones sensibles: el bucle se detiene y devuelve `accion_pendiente`** | Human-in-the-loop: nada que escriba en la base se ejecuta sin aprobación. | Confiar en que el LLM "pregunte primero". |
+| **Texto de confirmación generado por código desde los args validados** | El humano ve exactamente lo que se ejecutará; el LLM podría describir algo distinto de lo que pidió. | Usar el texto del LLM. |
+| **Confirmación ejecuta los args guardados, sin volver a pasar por el LLM** | Lo aprobado = lo ejecutado. | Re-preguntar al LLM tras el "sí". |
+| **Ids de confirmación aleatorios, de un solo uso y con TTL de 10 min** | No adivinables, sin doble ejecución, sin aprobaciones viejas. | Ids incrementales sin vencimiento. |
+| **Confirmaciones en memoria (por ahora)** | Simple para esta etapa. Limitación: se pierden al reiniciar y no se comparten entre workers. Se persisten en la etapa 6. | Supabase desde ya. |
+| **RAG como una tool más (`buscar_en_manuales`) con el mismo umbral** | El agente decide cuándo consultar manuales y puede combinarlos con datos (caso lijadora). | Dos endpoints separados sin combinación. |
+| **Historial en tipos neutrales + respuesta cruda del proveedor** | Permite agregar otro proveedor (Claude) traduciendo tipos; Gemini 3 exige reenviar thought signatures. | Historial en formato Gemini. |
+| **Tests de integración opt-in** | Los unitarios no tocan la red; los de integración prueban SQL real cuando se piden. | Mockear psycopg. |
