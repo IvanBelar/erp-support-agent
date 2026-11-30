@@ -271,6 +271,7 @@ async def buscar_en_manuales(ctx: ContextoHerramientas, args: BuscarEnManualesAr
             {
                 "fuente": f"{r.titulo} v{r.version} > {r.seccion}",  # lo que el agente debe citar
                 "contenido": r.contenido,
+                "similitud": round(r.similitud, 3),  # para las trazas (calidad del retrieval)
             }
             for r in relevantes
         ],

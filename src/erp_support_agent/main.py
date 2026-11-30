@@ -1,16 +1,17 @@
 """Punto de entrada HTTP de la aplicación (FastAPI)."""
 
+import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field
 
 from erp_support_agent import __version__
-from erp_support_agent.agente.bucle import EjecutorHerramientas
+from erp_support_agent.agente.bucle import SYSTEM_AGENTE, EjecutorHerramientas
 from erp_support_agent.agente.confirmaciones import ResultadoConfirmacion
 from erp_support_agent.agente.herramientas import ContextoHerramientas
 from erp_support_agent.agente.servicio import (
@@ -22,8 +23,17 @@ from erp_support_agent.agente.servicio import (
 from erp_support_agent.config import Settings, get_settings
 from erp_support_agent.llm import ChatProvider, LLMError, crear_chat
 from erp_support_agent.memoria.repositorio import Memoria, MemoriaPostgres
+from erp_support_agent.observabilidad.trazas import (
+    RegistroEnRAM,
+    RegistroPostgres,
+    RegistroTrazas,
+    Traza,
+    traza_de_agente,
+    traza_de_chat,
+    traza_de_error,
+)
 from erp_support_agent.rag.busqueda import Buscador, BuscadorPgvector, ResultadoBusqueda
-from erp_support_agent.rag.chat import RespuestaChat, responder
+from erp_support_agent.rag.chat import SYSTEM_PROMPT, RespuestaChat, responder
 from erp_support_agent.rag.embeddings import EmbeddingError, crear_proveedor
 
 
@@ -39,6 +49,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.buscador = None
     app.state.ejecutor = None
     app.state.memoria = None
+    app.state.registro = RegistroEnRAM()  # sin DB: las trazas quedan en memoria del proceso
     app.state.chat = crear_chat(settings) if settings.gemini_api_key else None
     pool: AsyncConnectionPool | None = None
     if settings.database_url:
@@ -51,6 +62,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             contexto=ContextoHerramientas(pool, app.state.buscador, settings.rag_umbral)
         )
         app.state.memoria = MemoriaPostgres(pool)
+        app.state.registro = RegistroPostgres(pool)
     yield
     if pool:
         await pool.close()
@@ -115,6 +127,19 @@ async def search(
     return SearchResponse(pregunta=q, modelo_embedding=buscador.modelo, resultados=resultados)
 
 
+# --- Observabilidad ---------------------------------------------------------------
+
+def get_registro(request: Request) -> RegistroTrazas:
+    return request.app.state.registro
+
+
+RegistroDep = Annotated[RegistroTrazas, Depends(get_registro)]
+
+
+def ms_desde(t0: float) -> int:
+    return int((time.perf_counter() - t0) * 1000)
+
+
 # --- /chat ---------------------------------------------------------------------
 
 def get_chat(request: Request) -> ChatProvider:
@@ -133,16 +158,24 @@ class ChatRequest(BaseModel):
 
 @app.post("/chat", response_model=RespuestaChat)
 async def chat(
-    body: ChatRequest, buscador: BuscadorDep, llm: ChatDep, settings: SettingsDep
+    body: ChatRequest, buscador: BuscadorDep, llm: ChatDep, settings: SettingsDep,
+    registro: RegistroDep, background: BackgroundTasks,
 ) -> RespuestaChat:
     """Responde usando SOLO los manuales, citando la fuente. Si no sabe, lo dice."""
+    t0 = time.perf_counter()
     try:
-        return await responder(
+        r = await responder(
             body.pregunta.strip(), buscador, llm, k=settings.rag_k, umbral=settings.rag_umbral
         )
     except (LLMError, EmbeddingError) as exc:
+        # En errores se guarda YA: con HTTPException, FastAPI no corre las BackgroundTasks
+        await registro.guardar(traza_de_error("chat", body.pregunta, exc, ms_desde(t0)))
         # 503 = "servicio no disponible por ahora": el cliente puede reintentar.
         raise HTTPException(503, "El servicio de IA no está disponible, intenta de nuevo.") from exc
+    # La traza se guarda DESPUÉS de responder: el usuario no espera al log
+    background.add_task(registro.guardar, traza_de_chat(
+        body.pregunta, r, ms_desde(t0), settings.llm_model, SYSTEM_PROMPT))
+    return r
 
 
 # --- /agente --------------------------------------------------------------------
@@ -174,13 +207,15 @@ class AgenteRequest(BaseModel):
 
 @app.post("/agente", response_model=RespuestaAgente)
 async def agente(
-    body: AgenteRequest, llm: ChatDep, ejecutor: EjecutorDep, memoria: MemoriaDep, settings: SettingsDep
+    body: AgenteRequest, llm: ChatDep, ejecutor: EjecutorDep, memoria: MemoriaDep,
+    settings: SettingsDep, registro: RegistroDep, background: BackgroundTasks,
 ) -> RespuestaAgente:
     """Agente con herramientas y memoria. Devuelve `conversacion_id` para continuar.
     Las acciones sensibles vuelven como `accion_pendiente` y se ejecutan solo vía
     POST /agente/confirmar."""
+    t0 = time.perf_counter()
     try:
-        return await atender(
+        r = await atender(
             body.pregunta.strip(), body.conversacion_id,
             llm=llm, ejecutor=ejecutor, memoria=memoria,
             presupuesto_tokens=settings.memoria_presupuesto_tokens,
@@ -189,7 +224,12 @@ async def agente(
     except ConversacionNoEncontrada as exc:
         raise HTTPException(404, "La conversación no existe.") from exc
     except (LLMError, EmbeddingError) as exc:
+        # En errores se guarda YA: con HTTPException, FastAPI no corre las BackgroundTasks
+        await registro.guardar(traza_de_error("agente", body.pregunta, exc, ms_desde(t0)))
         raise HTTPException(503, "El servicio de IA no está disponible, intenta de nuevo.") from exc
+    background.add_task(registro.guardar, traza_de_agente(
+        body.pregunta, r, ms_desde(t0), settings.llm_model, SYSTEM_AGENTE, r.conversacion_id))
+    return r
 
 
 class ConfirmarRequest(BaseModel):
@@ -199,13 +239,33 @@ class ConfirmarRequest(BaseModel):
 
 @app.post("/agente/confirmar", response_model=ResultadoConfirmacion)
 async def confirmar_accion(
-    body: ConfirmarRequest, ejecutor: EjecutorDep, memoria: MemoriaDep
+    body: ConfirmarRequest, ejecutor: EjecutorDep, memoria: MemoriaDep,
+    registro: RegistroDep, background: BackgroundTasks,
 ) -> ResultadoConfirmacion:
     """El humano aprueba (o rechaza) una acción pendiente. Cada id sirve una sola vez."""
+    t0 = time.perf_counter()
     resultado = await confirmar(body.accion_id, body.confirmar, ejecutor=ejecutor, memoria=memoria)
     if resultado is None:
         raise HTTPException(404, "La acción no existe, ya se usó o venció. Vuelve a pedirla.")
+    background.add_task(registro.guardar, Traza(
+        endpoint="confirmar",
+        estado={"ejecutada": "ok", "fallida": "error"}.get(resultado.estado, resultado.estado),
+        error="ReglaDeNegocio" if resultado.estado == "fallida" else None,
+        herramientas=["crear_ticket"] if resultado.estado != "cancelada" else [],
+        latencia_ms=ms_desde(t0),
+    ))
     return resultado
+
+
+# --- /metrics ---------------------------------------------------------------------
+
+@app.get("/metrics")
+async def metrics(
+    registro: RegistroDep,
+    horas: Annotated[int, Query(ge=1, le=720, description="Ventana de tiempo hacia atrás")] = 24,
+) -> dict:
+    """Métricas agregadas: volumen, errores, latencia (p50/p95), tokens, costo, fallback, tools."""
+    return await registro.metricas(horas)
 
 
 def run() -> None:
