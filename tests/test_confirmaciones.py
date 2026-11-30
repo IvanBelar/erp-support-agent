@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
 from erp_support_agent.agente.bucle import AccionPendiente, EjecutorHerramientas, resumen_confirmacion
-from erp_support_agent.agente.confirmaciones import AlmacenConfirmaciones, resolver
+from erp_support_agent.agente.confirmaciones import resolver
 from erp_support_agent.agente.herramientas import (
     BuscarEnManualesArgs,
     ContextoHerramientas,
@@ -15,47 +15,15 @@ from erp_support_agent.agente.herramientas import (
     buscar_en_manuales,
 )
 from erp_support_agent.llm import LlamadaTool, TurnoLLM
-from erp_support_agent.main import app, get_chat, get_confirmaciones, get_ejecutor
+from erp_support_agent.main import app, get_chat, get_ejecutor, get_memoria
+from erp_support_agent.memoria.repositorio import MemoriaEnRAM
 from erp_support_agent.rag.busqueda import ResultadoBusqueda
 
 pytestmark = pytest.mark.anyio
 
 
-# --- Almacén --------------------------------------------------------------------
-
-class Reloj:
-    def __init__(self) -> None:
-        self.t = 0.0
-
-    def __call__(self) -> float:
-        return self.t
-
-
 def accion() -> AccionPendiente:
     return AccionPendiente(herramienta="crear_ticket", args={"asunto": "Demora"})
-
-
-def test_cada_confirmacion_se_usa_una_sola_vez() -> None:
-    almacen = AlmacenConfirmaciones()
-    guardada = almacen.guardar(accion())
-
-    assert guardada.id and len(guardada.id) >= 16
-    assert almacen.tomar(guardada.id) == guardada
-    assert almacen.tomar(guardada.id) is None  # segundo uso: no existe
-
-
-def test_confirmacion_vencida_no_se_puede_usar() -> None:
-    reloj = Reloj()
-    almacen = AlmacenConfirmaciones(ttl_s=60, reloj=reloj)
-    guardada = almacen.guardar(accion())
-
-    reloj.t = 61
-    assert almacen.tomar(guardada.id) is None
-
-
-def test_ids_distintos_e_impredecibles() -> None:
-    almacen = AlmacenConfirmaciones()
-    assert almacen.guardar(accion()).id != almacen.guardar(accion()).id
 
 
 def test_resumen_de_ticket_es_legible_y_viene_de_los_args() -> None:
@@ -82,6 +50,9 @@ def ejecutor_con(resultado: dict, llamadas: list) -> EjecutorHerramientas:
     return EjecutorHerramientas(contexto=None, herramientas={"crear_ticket": h})
 
 
+TICKET_OK = {"creado": True, "numero": "TCK-0007", "estado": "abierto", "prioridad": "media"}
+
+
 async def test_rechazar_no_ejecuta_nada() -> None:
     llamadas: list = []
     r = await resolver(accion(), False, ejecutor_con({}, llamadas))
@@ -90,9 +61,7 @@ async def test_rechazar_no_ejecuta_nada() -> None:
 
 async def test_confirmar_ejecuta_con_los_args_guardados() -> None:
     llamadas: list = []
-    ok = {"creado": True, "numero": "TCK-0007", "estado": "abierto", "prioridad": "media"}
-    r = await resolver(accion(), True, ejecutor_con(ok, llamadas))
-
+    r = await resolver(accion(), True, ejecutor_con(TICKET_OK, llamadas))
     assert r.estado == "ejecutada" and "TCK-0007" in r.mensaje
     assert llamadas == ["Demora"]
 
@@ -138,24 +107,23 @@ class LLMQuiereTicket:
 
 
 @pytest.fixture
-def client() -> Iterator[tuple[TestClient, list]]:
+def client() -> Iterator[tuple[TestClient, list, MemoriaEnRAM]]:
     llamadas: list = []
-    ok = {"creado": True, "numero": "TCK-0007", "estado": "abierto", "prioridad": "media"}
-    almacen = AlmacenConfirmaciones()
+    memoria = MemoriaEnRAM()
     app.dependency_overrides[get_chat] = lambda: LLMQuiereTicket()
-    app.dependency_overrides[get_ejecutor] = lambda: ejecutor_con(ok, llamadas)
-    app.dependency_overrides[get_confirmaciones] = lambda: almacen
+    app.dependency_overrides[get_ejecutor] = lambda: ejecutor_con(TICKET_OK, llamadas)
+    app.dependency_overrides[get_memoria] = lambda: memoria
     with TestClient(app) as c:
-        yield c, llamadas
+        yield c, llamadas, memoria
     app.dependency_overrides.clear()
 
 
 def test_flujo_completo_pedir_y_confirmar(client) -> None:
-    c, llamadas = client
+    c, llamadas, memoria = client
     r = c.post("/agente", json={"pregunta": "crea un ticket por demora"}).json()
 
     assert r["estado"] == "requiere_confirmacion" and llamadas == []  # todavía nada
-    accion_id = r["accion_pendiente"]["id"]
+    accion_id, conv_id = r["accion_pendiente"]["id"], r["conversacion_id"]
 
     conf = c.post("/agente/confirmar", json={"accion_id": accion_id, "confirmar": True})
     assert conf.status_code == 200 and conf.json()["estado"] == "ejecutada"
@@ -164,8 +132,19 @@ def test_flujo_completo_pedir_y_confirmar(client) -> None:
     # Reusar el mismo id → 404 (no se puede crear el ticket dos veces)
     assert c.post("/agente/confirmar", json={"accion_id": accion_id, "confirmar": True}).status_code == 404
 
+    # La conversación recuerda el desenlace
+    textos = [m.texto for m in next(iter(memoria.conversaciones.values()))["mensajes"]]
+    assert textos[-1].startswith("Ticket TCK-0007 creado")
+    assert conv_id == str(next(iter(memoria.conversaciones)))
+
 
 def test_confirmar_id_inventado_da_404(client) -> None:
-    c, _ = client
+    c, _, _ = client
     r = c.post("/agente/confirmar", json={"accion_id": "id-que-no-existe-123", "confirmar": True})
+    assert r.status_code == 404
+
+
+def test_conversacion_inexistente_da_404(client) -> None:
+    c, _, _ = client
+    r = c.post("/agente", json={"pregunta": "hola", "conversacion_id": "00000000-0000-4000-8000-000000000000"})
     assert r.status_code == 404
