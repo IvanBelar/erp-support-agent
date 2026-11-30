@@ -184,3 +184,18 @@ Término · explicación simple · ejemplo en este proyecto.
 | **LLM como juez (LLM-as-judge)** | Usar otro LLM para calificar respuestas abiertas. Entiende matices, pero cuesta y también se equivoca. | Mejora futura; hoy usamos datos clave. |
 | **Varianza entre corridas** | El mismo eval puede dar resultados distintos porque el LLM no es determinista. | La 1.ª corrida tuvo latencias de 35–57 s; la 2.ª, ~4.5 s. |
 | **Overfitting al eval** | Ajustar el sistema (o el eval) hasta pasar justo esos casos sin mejorar en general. | Riesgo: 100 % en 20 casos diseñados por nosotros. |
+
+## Etapa 9 — Servidor MCP
+
+| Término | Qué es | Ejemplo en el proyecto |
+|---|---|---|
+| **MCP (Model Context Protocol)** | Estándar abierto para que cualquier cliente de IA descubra y use herramientas externas. El "USB-C" de las tools. | `mcp_server.py` usado desde Claude Desktop. |
+| **Servidor / cliente / host MCP** | Servidor: expone tools. Cliente: se conecta y las llama. Host: la app que contiene al cliente y al LLM. | Nuestro proceso Python / Claude Desktop. |
+| **stdio (transporte)** | El host lanza el servidor como proceso hijo y se comunican por stdin/stdout con JSON-RPC. Sin puertos. | `mcp.run()`. |
+| **JSON-RPC** | Formato de mensajes petición/respuesta en JSON que usa MCP. | `tools/list`, `tools/call`. |
+| **stdout como canal del protocolo** | En stdio, cualquier `print()` corrompe los mensajes; los logs van a stderr. | `logging.basicConfig(stream=sys.stderr)`. |
+| **Tool annotations** | Pistas para el cliente (`read_only_hint`, `destructive_hint`, `idempotent_hint`, `open_world_hint`). No son controles de seguridad. | `SOLO_LECTURA` en las 4 tools de lectura. |
+| **Lifespan (MCP)** | Recursos que se abren al arrancar el servidor y se cierran al terminar; las tools los reciben por `Context`. | Pool de Postgres y ejecutor. |
+| **Principio de mínimo privilegio** | Dar solo los permisos imprescindibles. | Solo lectura por defecto; usuario de DB con permisos mínimos como mejora. |
+| **MSIX / virtualización de carpetas** | Las apps de la Microsoft Store guardan su configuración en rutas propias. | La config real de Claude Desktop estaba en `AppData\Local\Claude-Data\...`. |
+| **Escritura atómica de archivos** | Escribir en un temporal, validar y reemplazar: el original nunca queda a medias. | Al editar `claude_desktop_config.json` (con respaldo `.bak`). |

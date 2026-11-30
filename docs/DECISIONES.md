@@ -151,3 +151,17 @@
 | **Pausa de 4 s entre casos** | Respetar el límite de requests por minuto del tier gratis. | Paralelizar (rate limit 429). |
 | **Antes de arreglar, leer la respuesta real** | La 1.ª corrida tuvo 2 fallos: uno era del eval (falso negativo) y otro del agente (respondió "París"). Se arreglan cosas distintas. | Ajustar el eval hasta que pase. |
 | **Regla 0 de alcance en el prompt del agente** | El agente no usó tools para "capital de Francia", así que el umbral del RAG nunca se aplicó. | Confiar en que el agente "se dé cuenta". |
+
+## Etapa 9 — Servidor MCP
+
+| Decisión | Por qué | Alternativas descartadas |
+|---|---|---|
+| **SDK oficial `mcp` 2.x (`MCPServer`), verificado en la documentación** | La API cambió respecto de 1.x (`FastMCP`); no escribir código desde memoria. | Implementar JSON-RPC a mano. |
+| **Reutilizar las herramientas del agente (`EjecutorHerramientas`)** | Misma validación Pydantic, SQL parametrizado, timeout y errores como datos; MCP es solo otra puerta, como FastAPI. Descripciones tomadas del mismo registro. | Reescribir las tools para MCP. |
+| **Solo lectura por defecto; `crear_ticket` solo con `MCP_PERMITIR_ESCRITURA=true`** | Con MCP no controlamos el bucle del agente: nuestro human-in-the-loop no aplica, y un cliente puede autoaprobar tools. Lo que no se registra no se puede llamar. | Exponer todo y confiar en las anotaciones. |
+| **Anotaciones `read_only_hint` / `open_world_hint`** | Ayudan al cliente a decidir permisos y a mostrar la UI; documentado que no son seguridad. | Sin anotaciones. |
+| **Transporte stdio** | Para un cliente local (Claude Desktop) es lo más simple y no abre puertos. | Streamable HTTP (para clientes remotos; requeriría autenticación). |
+| **`.env` por ruta absoluta y logs a stderr** | El host lanza el proceso desde su carpeta; stdout es el canal del protocolo. | `.env` relativo / `print()`. |
+| **Config de Claude Desktop con `uv run --no-sync --directory …`** | Usa el entorno del proyecto sin reinstalar (evita el bloqueo del `.exe` en Windows) y sin copiar claves a otro archivo. | `mcp install` (copia variables al config). |
+| **Editar la config del usuario con app cerrada, respaldo `.bak` y escritura atómica** | La app puede sobrescribir el archivo al cerrar; nunca dejar una config corrupta. | Editar en caliente. |
+| **Mejora pendiente: usuario de Postgres de mínimo privilegio** | Hoy el servidor usa las credenciales completas del proyecto. | — |
