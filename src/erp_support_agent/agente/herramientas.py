@@ -25,7 +25,18 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field
 
+from erp_support_agent.rag.busqueda import Buscador
+
 Disponibilidad = Literal["inmediata", "sobre_pedido", "agotado", "discontinuado"]
+
+
+@dataclass(frozen=True)
+class ContextoHerramientas:
+    """Recursos que necesitan las herramientas (se inyecta: en tests se usan falsos)."""
+
+    pool: AsyncConnectionPool
+    buscador: Buscador | None = None
+    umbral_rag: float = 0.68
 
 
 # --- Utilidades -------------------------------------------------------------------
@@ -127,8 +138,8 @@ limit 5
 """
 
 
-async def consultar_stock(pool: AsyncConnectionPool, args: ConsultarStockArgs) -> dict:
-    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+async def consultar_stock(ctx: ContextoHerramientas, args: ConsultarStockArgs) -> dict:
+    async with ctx.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         await cur.execute(_SQL_STOCK, {"q": args.consulta.strip(), "palabras": palabras_para_like(args.consulta)})
         filas = await cur.fetchall()
 
@@ -158,8 +169,8 @@ limit 5
 """
 
 
-async def buscar_cliente(pool: AsyncConnectionPool, args: BuscarClienteArgs) -> dict:
-    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+async def buscar_cliente(ctx: ContextoHerramientas, args: BuscarClienteArgs) -> dict:
+    async with ctx.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         await cur.execute(_SQL_CLIENTE, {"q": args.consulta.strip(), "palabras": palabras_para_like(args.consulta)})
         clientes = await cur.fetchall()
     resultado: dict[str, Any] = {"encontrado": bool(clientes), "clientes": clientes}
@@ -170,9 +181,9 @@ async def buscar_cliente(pool: AsyncConnectionPool, args: BuscarClienteArgs) -> 
     return resultado
 
 
-async def estado_pedido(pool: AsyncConnectionPool, args: EstadoPedidoArgs) -> dict:
+async def estado_pedido(ctx: ContextoHerramientas, args: EstadoPedidoArgs) -> dict:
     numero = args.numero.upper()
-    async with pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+    async with ctx.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         await cur.execute(
             """
             select pe.id, pe.numero, pe.estado, pe.fecha, pe.total,
@@ -199,13 +210,13 @@ async def estado_pedido(pool: AsyncConnectionPool, args: EstadoPedidoArgs) -> di
     return a_json({"encontrado": True, **pedido, "items": items})
 
 
-async def crear_ticket(pool: AsyncConnectionPool, args: CrearTicketArgs) -> dict:
+async def crear_ticket(ctx: ContextoHerramientas, args: CrearTicketArgs) -> dict:
     """Acción SENSIBLE: escribe en la base. El bucle del agente pide confirmación antes."""
     if args.categoria in {"devolucion", "garantia", "envio"} and not args.numero_pedido:
         # Regla del manual 'uso-erp > Tickets de soporte'
         return {"creado": False, "error": f"Para un ticket de {args.categoria} el número de pedido es obligatorio."}
 
-    async with pool.connection() as conn, conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
+    async with ctx.pool.connection() as conn, conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         await cur.execute("select id from clientes where codigo = %s", (args.codigo_cliente.upper(),))
         cliente = await cur.fetchone()
         if not cliente:
@@ -239,6 +250,33 @@ async def crear_ticket(pool: AsyncConnectionPool, args: CrearTicketArgs) -> dict
     return a_json({"creado": True, **ticket})
 
 
+class BuscarEnManualesArgs(BaseModel):
+    consulta: str = Field(
+        min_length=3, max_length=300,
+        description="Pregunta sobre políticas o procedimientos (devoluciones, garantías, uso del ERP).",
+    )
+
+
+async def buscar_en_manuales(ctx: ContextoHerramientas, args: BuscarEnManualesArgs) -> dict:
+    """El RAG de la etapa 4 convertido en herramienta: el agente decide CUÁNDO consultarlo."""
+    if ctx.buscador is None:
+        return {"error": "La búsqueda en manuales no está disponible."}
+    resultados = await ctx.buscador.buscar(args.consulta, 4)
+    relevantes = [r for r in resultados if r.similitud >= ctx.umbral_rag]  # mismo umbral calibrado
+    if not relevantes:
+        return {"encontrado": False, "mensaje": "Los manuales no contienen información sobre esto."}
+    return {
+        "encontrado": True,
+        "fragmentos": [
+            {
+                "fuente": f"{r.titulo} v{r.version} > {r.seccion}",  # lo que el agente debe citar
+                "contenido": r.contenido,
+            }
+            for r in relevantes
+        ],
+    }
+
+
 # --- Registro ---------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -246,7 +284,7 @@ class Herramienta:
     nombre: str
     descripcion: str           # la lee el LLM para decidir CUÁNDO usarla
     args: type[BaseModel]
-    funcion: Callable[[AsyncConnectionPool, Any], Awaitable[dict]]
+    funcion: Callable[[ContextoHerramientas, Any], Awaitable[dict]]
     sensible: bool = False     # True = requiere confirmación humana antes de ejecutarse
 
     def schema(self) -> dict:
@@ -280,6 +318,12 @@ HERRAMIENTAS: dict[str, Herramienta] = {
             "estado_pedido",
             "Devuelve estado, fecha, días transcurridos, cliente e ítems de un pedido.",
             EstadoPedidoArgs, estado_pedido,
+        ),
+        Herramienta(
+            "buscar_en_manuales",
+            "Busca en los manuales internos (políticas de devoluciones y garantías, procedimientos "
+            "del ERP). Úsala para preguntas de reglas, plazos o cómo hacer algo.",
+            BuscarEnManualesArgs, buscar_en_manuales,
         ),
         Herramienta(
             "crear_ticket",

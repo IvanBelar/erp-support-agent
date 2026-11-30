@@ -12,8 +12,11 @@ import sys
 from psycopg_pool import AsyncConnectionPool
 
 from erp_support_agent.agente.bucle import EjecutorHerramientas, ejecutar_agente
+from erp_support_agent.agente.herramientas import ContextoHerramientas
 from erp_support_agent.config import get_settings
 from erp_support_agent.llm import crear_chat
+from erp_support_agent.rag.busqueda import BuscadorPgvector
+from erp_support_agent.rag.embeddings import crear_proveedor
 
 EJEMPLOS = [
     "¿Hay stock de la amoladora de 230 mm?",
@@ -27,7 +30,9 @@ EJEMPLOS = [
 async def main(preguntas: list[str]) -> None:
     s = get_settings()
     async with AsyncConnectionPool(s.database_url.get_secret_value(), min_size=1, max_size=2) as pool:
-        llm, ejecutor = crear_chat(s), EjecutorHerramientas(contexto=pool)
+        buscador = BuscadorPgvector(pool, crear_proveedor(s))
+        llm = crear_chat(s)
+        ejecutor = EjecutorHerramientas(contexto=ContextoHerramientas(pool, buscador, s.rag_umbral))
         for pregunta in preguntas:
             r = await ejecutar_agente(pregunta, llm, ejecutor)
             print(f"\n❓ {pregunta}")
