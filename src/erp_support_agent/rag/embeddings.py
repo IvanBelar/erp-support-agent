@@ -9,23 +9,18 @@ uno de OpenAI viven en "mapas" distintos: buscar con uno sobre chunks del otro
 da resultados basura. El fallback tiene sentido en el chat (etapa 4), no aquí.
 """
 
-import asyncio
 import math
-import random
 from collections.abc import Sequence
 from typing import Literal, Protocol
 
 import httpx
 
 from erp_support_agent.config import Settings
+from erp_support_agent.proveedores import ProveedorError, post_con_reintentos
 
 Tarea = Literal["documento", "consulta"]
 
-# Errores transitorios: vale la pena reintentar (límite de velocidad o falla del servidor)
-_REINTENTABLES = {429, 500, 502, 503, 504}
-
-
-class EmbeddingError(RuntimeError):
+class EmbeddingError(ProveedorError):
     """Falla del proveedor de embeddings (sin datos sensibles en el mensaje)."""
 
 
@@ -44,35 +39,6 @@ def normalizar_l2(v: list[float]) -> list[float]:
     norma = math.sqrt(sum(x * x for x in v))
     return [x / norma for x in v] if norma else v
 
-
-async def post_con_reintentos(
-    client: httpx.AsyncClient,
-    url: str,
-    *,
-    headers: dict[str, str],
-    json: dict,
-    intentos: int = 4,
-    espera_base: float = 1.0,
-) -> dict:
-    """POST con reintentos y backoff exponencial (1s, 2s, 4s... + jitter).
-
-    Jitter = un poco de azar en la espera, para que muchos clientes que fallaron
-    a la vez no reintenten todos en el mismo instante.
-    """
-    for intento in range(intentos):
-        try:
-            r = await client.post(url, headers=headers, json=json)
-        except httpx.TransportError as exc:  # timeout, conexión cortada, DNS...
-            if intento == intentos - 1:
-                raise EmbeddingError(f"error de red: {type(exc).__name__}") from exc
-        else:
-            if r.status_code == 200:
-                return r.json()
-            if r.status_code not in _REINTENTABLES or intento == intentos - 1:
-                # No incluimos headers ni body del request: ahí está la API key.
-                raise EmbeddingError(f"HTTP {r.status_code}: {r.text[:300]}")
-        await asyncio.sleep(espera_base * 2**intento + random.uniform(0, 0.5))
-    raise AssertionError("inalcanzable")
 
 
 class GeminiEmbeddings:
@@ -112,6 +78,7 @@ class GeminiEmbeddings:
                         for t in lote
                     ]
                 },
+                error=EmbeddingError,
             )
             vectores.extend(normalizar_l2(e["values"]) for e in data["embeddings"])
         return vectores
@@ -146,6 +113,7 @@ class OpenAIEmbeddings:
                     "input": list(textos[i : i + self.MAX_LOTE]),
                     "dimensions": self.dimensiones,
                 },
+                error=EmbeddingError,
             )
             ordenados = sorted(data["data"], key=lambda d: d["index"])
             vectores.extend(normalizar_l2(d["embedding"]) for d in ordenados)
