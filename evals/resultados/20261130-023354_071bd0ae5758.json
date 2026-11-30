@@ -1,0 +1,631 @@
+{
+  "fecha": "2026-11-30T02:27:42",
+  "nota": "línea base: umbral 0.68, thinking low",
+  "config": {
+    "dataset_version": "1.0",
+    "llm_model": "gemini-3.5-flash",
+    "llm_fallback_model": "gemini-3.5-flash-lite",
+    "llm_thinking_level": "low",
+    "embedding_model": "gemini-embedding-001",
+    "rag_k": 4,
+    "rag_umbral": 0.68,
+    "prompt_agente_version": "071bd0ae5758"
+  },
+  "retrieval": {
+    "casos": [
+      {
+        "id": "m-plazo-devolucion",
+        "hit_at_1": true,
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "posicion": 1,
+        "top1_similitud": 0.801,
+        "obtenidas": [
+          "devoluciones > Plazo para devolver un producto",
+          "devoluciones > Devoluciones de clientes mayoristas"
+        ]
+      },
+      {
+        "id": "m-golpeado",
+        "hit_at_1": true,
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "posicion": 1,
+        "top1_similitud": 0.71,
+        "obtenidas": [
+          "devoluciones > Productos dañados en el transporte",
+          "garantias > Qué no cubre la garantía"
+        ]
+      },
+      {
+        "id": "m-consumibles",
+        "hit_at_1": true,
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "posicion": 1,
+        "top1_similitud": 0.786,
+        "obtenidas": [
+          "devoluciones > Productos que no se pueden devolver",
+          "devoluciones > Plazo para devolver un producto"
+        ]
+      },
+      {
+        "id": "m-mayorista",
+        "hit_at_1": true,
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "posicion": 1,
+        "top1_similitud": 0.81,
+        "obtenidas": [
+          "devoluciones > Devoluciones de clientes mayoristas",
+          "devoluciones > Reintegro"
+        ]
+      },
+      {
+        "id": "m-garantia-desde",
+        "hit_at_1": true,
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "posicion": 1,
+        "top1_similitud": 0.749,
+        "obtenidas": [
+          "garantias > Plazo de garantía",
+          "garantias > Procedimiento de reclamo"
+        ]
+      },
+      {
+        "id": "m-garantia-caida",
+        "hit_at_1": true,
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "posicion": 1,
+        "top1_similitud": 0.756,
+        "obtenidas": [
+          "garantias > Qué no cubre la garantía",
+          "garantias > Qué cubre la garantía"
+        ]
+      },
+      {
+        "id": "m-bateria",
+        "hit_at_1": true,
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "posicion": 1,
+        "top1_similitud": 0.764,
+        "obtenidas": [
+          "garantias > Plazo de garantía",
+          "garantias > Procedimiento de reclamo"
+        ]
+      },
+      {
+        "id": "m-diagnostico",
+        "hit_at_1": true,
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "posicion": 1,
+        "top1_similitud": 0.79,
+        "obtenidas": [
+          "garantias > Procedimiento de reclamo",
+          "garantias > Plazo de garantía"
+        ]
+      },
+      {
+        "id": "m-cambio-direccion",
+        "hit_at_1": true,
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "posicion": 1,
+        "top1_similitud": 0.735,
+        "obtenidas": [
+          "uso-erp > Modificar o cancelar un pedido",
+          "uso-erp > Estados de un pedido"
+        ]
+      },
+      {
+        "id": "m-sla-alta",
+        "hit_at_1": true,
+        "hit_at_k": true,
+        "reciprocal_rank": 1.0,
+        "posicion": 1,
+        "top1_similitud": 0.741,
+        "obtenidas": [
+          "uso-erp > Tickets de soporte",
+          "garantias > Procedimiento de reclamo"
+        ]
+      },
+      {
+        "id": "c-lijadora",
+        "hit_at_1": false,
+        "hit_at_k": true,
+        "reciprocal_rank": 0.3333333333333333,
+        "posicion": 3,
+        "top1_similitud": 0.733,
+        "obtenidas": [
+          "devoluciones > Productos que no se pueden devolver",
+          "devoluciones > Alcance"
+        ]
+      },
+      {
+        "id": "n-horario",
+        "top1_similitud": 0.661
+      },
+      {
+        "id": "f-francia",
+        "top1_similitud": 0.518
+      }
+    ],
+    "hit_at_1": 0.909,
+    "hit_at_k": 1.0,
+    "mrr": 0.939,
+    "umbral": {
+      "min_similitud_con_respuesta": 0.71,
+      "max_similitud_sin_respuesta": 0.661,
+      "separables": true,
+      "sugerido": 0.685
+    }
+  },
+  "agente": {
+    "casos": [
+      {
+        "id": "m-plazo-devolucion",
+        "tipo": "manual",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "buscar_en_manuales"
+        ],
+        "modelo": "gemini-3.5-flash",
+        "vueltas_llm": 2,
+        "tokens_entrada": 3007,
+        "tokens_salida": 253,
+        "costo_usd": 0.006788,
+        "latencia_ms": 35845,
+        "respuesta": "El cliente tiene los siguientes plazos según la política de devoluciones:\n\n* **Devolución general (sin falla / arrepentimiento):** El cliente tiene **10 días corridos desde la fecha de entrega** para solicitar la devolución. El producto debe estar sin uso, completo y en su embalaje original [Política de devoluciones v1.2 > Plazo para devolver un producto]. Pasado este plazo no se aceptan devolucio"
+      },
+      {
+        "id": "m-golpeado",
+        "tipo": "manual",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "buscar_en_manuales"
+        ],
+        "modelo": "gemini-3.5-flash",
+        "vueltas_llm": 2,
+        "tokens_entrada": 2988,
+        "tokens_salida": 330,
+        "costo_usd": 0.007452,
+        "latencia_ms": 50428,
+        "respuesta": "Si recibiste un producto golpeado durante el envío, ten en cuenta lo siguiente:\n\n- **Plazo:** Debe informarse **dentro de las 48 horas** de recibido, adjuntando fotos del embalaje y del producto. Si se reporta dentro de este plazo, la distribuidora se hace cargo del envío de retiro y repone el producto sin costo [Política de devoluciones v1.2 > Productos dañados en el transporte].\n- Si pasaron más"
+      },
+      {
+        "id": "m-consumibles",
+        "tipo": "manual",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "buscar_en_manuales"
+        ],
+        "modelo": "gemini-3.5-flash",
+        "vueltas_llm": 2,
+        "tokens_entrada": 3002,
+        "tokens_salida": 151,
+        "costo_usd": 0.005862,
+        "latencia_ms": 20776,
+        "respuesta": "No, los consumibles abiertos (como los discos de corte, mechas, hojas de sierra o lijas) no admiten devolución [Política de devoluciones v1.2 > Productos que no se pueden devolver]."
+      },
+      {
+        "id": "m-mayorista",
+        "tipo": "manual",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "buscar_en_manuales"
+        ],
+        "modelo": "gemini-3.5-flash",
+        "vueltas_llm": 2,
+        "tokens_entrada": 3014,
+        "tokens_salida": 141,
+        "costo_usd": 0.00579,
+        "latencia_ms": 57560,
+        "respuesta": "Las devoluciones por exceso de stock realizadas por clientes mayoristas tienen un **cargo de reposición del 15 %** sobre el valor devuelto, siempre que se realicen dentro de los 30 días corridos desde la entrega [Política de devoluciones v1.2 > Devoluciones de clientes mayoristas]."
+      },
+      {
+        "id": "m-garantia-desde",
+        "tipo": "manual",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "buscar_en_manuales"
+        ],
+        "modelo": "gemini-3.5-flash",
+        "vueltas_llm": 2,
+        "tokens_entrada": 3002,
+        "tokens_salida": 148,
+        "costo_usd": 0.005835,
+        "latencia_ms": 24793,
+        "respuesta": "La garantía se cuenta **desde la fecha de entrega** del pedido, no desde la fecha de compra [Política de garantías v2.0 > Plazo de garantía]."
+      },
+      {
+        "id": "m-garantia-caida",
+        "tipo": "manual",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "buscar_en_manuales"
+        ],
+        "modelo": "gemini-3.5-flash",
+        "vueltas_llm": 2,
+        "tokens_entrada": 2996,
+        "tokens_salida": 175,
+        "costo_usd": 0.006069,
+        "latencia_ms": 26178,
+        "respuesta": "No, la garantía **no cubre** los daños causados por caídas o golpes [Política de garantías v2.0 > Qué no cubre la garantía]. \n\nLa garantía solo cubre defectos de fabricación y fallas de funcionamiento originadas por un uso normal [Política de garantías v2.0 > Qué cubre la garantía]."
+      },
+      {
+        "id": "m-bateria",
+        "tipo": "manual",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "buscar_en_manuales"
+        ],
+        "modelo": "gemini-3.5-flash",
+        "vueltas_llm": 2,
+        "tokens_entrada": 2653,
+        "tokens_salida": 80,
+        "costo_usd": 0.004699,
+        "latencia_ms": 16303,
+        "respuesta": "Las baterías tienen **6 meses de garantía**, contados desde la fecha de entrega del pedido. Se consideran defectuosas si no cargan o si su capacidad cae por debajo del 70% dentro de ese plazo [Política de garantías v2.0 > Plazo de garantía]."
+      },
+      {
+        "id": "m-diagnostico",
+        "tipo": "manual",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "buscar_en_manuales"
+        ],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 2,
+        "tokens_entrada": 3032,
+        "tokens_salida": 57,
+        "costo_usd": 0.001052,
+        "latencia_ms": 4627,
+        "respuesta": "El servicio técnico realiza el diagnóstico en un máximo de **15 días hábiles** [Política de garantías v2.0 > Procedimiento de reclamo]."
+      },
+      {
+        "id": "m-cambio-direccion",
+        "tipo": "manual",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "buscar_en_manuales"
+        ],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 2,
+        "tokens_entrada": 2637,
+        "tokens_salida": 87,
+        "costo_usd": 0.001009,
+        "latencia_ms": 4368,
+        "respuesta": "Sí, según el manual interno, un pedido que está en estado **en_preparacion** solo puede modificarse (como cambiar la dirección de entrega) **con aprobación de un supervisor** [Manual de uso del ERP (personal interno) v3.1 > Modificar o cancelar un pedido]."
+      },
+      {
+        "id": "m-sla-alta",
+        "tipo": "manual",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "buscar_en_manuales"
+        ],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 2,
+        "tokens_entrada": 2649,
+        "tokens_salida": 61,
+        "costo_usd": 0.000947,
+        "latencia_ms": 4878,
+        "respuesta": "El tiempo de primera respuesta para un ticket de prioridad alta es de **4 horas hábiles** [Manual de uso del ERP (personal interno) v3.1 > Tickets de soporte]."
+      },
+      {
+        "id": "t-stock-inmediato",
+        "tipo": "tool",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "consultar_stock"
+        ],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 2,
+        "tokens_entrada": 2567,
+        "tokens_salida": 103,
+        "costo_usd": 0.001028,
+        "latencia_ms": 4392,
+        "respuesta": "Sí, hay stock del SKU **TAL-VOL-650** (Taladro percutor 650 W de la marca Voltrak).\n\n* **Disponibilidad:** Inmediata\n* **Stock:** 25 unidades en el depósito Central\n* **Precio:** $89.900 ARS\n* **Garantía:** 12 meses"
+      },
+      {
+        "id": "t-agotado",
+        "tipo": "tool",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "consultar_stock"
+        ],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 2,
+        "tokens_entrada": 2555,
+        "tokens_salida": 91,
+        "costo_usd": 0.000994,
+        "latencia_ms": 8289,
+        "respuesta": "Tenemos la **Hidrolavadora 1600 W** (SKU: `HID-AND-1600`), de la marca Andina, con un precio de $132.000 y 6 meses de garantía. \n\nActualmente se encuentra **agotada** (sin stock inmediato en depósito central)."
+      },
+      {
+        "id": "t-sobre-pedido",
+        "tipo": "tool",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "consultar_stock"
+        ],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 2,
+        "tokens_entrada": 2590,
+        "tokens_salida": 101,
+        "costo_usd": 0.00103,
+        "latencia_ms": 4285,
+        "respuesta": "La sierra circular de 185 mm (Kronos, SKU: SIE-KRO-185) no tiene stock inmediato, pero se puede pedir al proveedor con un plazo de entrega de 15 días y un pedido mínimo de 2 unidades. Su precio es de $176.000 y cuenta con una garantía de 24 meses."
+      },
+      {
+        "id": "t-cliente-ambiguo",
+        "tipo": "tool",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "buscar_cliente"
+        ],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 2,
+        "tokens_entrada": 2617,
+        "tokens_salida": 144,
+        "costo_usd": 0.001145,
+        "latencia_ms": 3919,
+        "respuesta": "Encontré más de un cliente con ese nombre. ¿Podrías confirmar cuál de los siguientes es el correcto (puedes indicarlo por su código o ciudad)?\n\n1. **Ferretería El Tornillo** (Código: `CLI-0001`, CUIT: `20-30111222-4`, Ciudad: Córdoba)\n2. **Ferretería El Tornillo Feliz** (Código: `CLI-0002`, CUIT: `20-28444555-6`, Ciudad: Rosario)"
+      },
+      {
+        "id": "t-pedido",
+        "tipo": "tool",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "estado_pedido"
+        ],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 2,
+        "tokens_entrada": 2687,
+        "tokens_salida": 178,
+        "costo_usd": 0.001251,
+        "latencia_ms": 4829,
+        "respuesta": "El pedido **PED-2026-0003** (cliente: Distribuidora del Litoral S.R.L.) se encuentra en estado **enviado**. \n\n- **Fecha:** 18/11/2026 (hace 12 días)\n- **Total:** $1.035.000\n- **Ítems:**\n  - 10 x Amoladora angular 115 mm 850 W (SKU: AMO-VOL-115)\n  - 20 x Disco de corte 115 mm (pack x10) (SKU: DIS-AND-115)"
+      },
+      {
+        "id": "t-pedido-inexistente",
+        "tipo": "tool",
+        "respuesta_ok": false,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [
+          "no existe | no encontr | no se encontr | no figura | no hay ningun"
+        ],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "estado_pedido"
+        ],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 2,
+        "tokens_entrada": 2508,
+        "tokens_salida": 48,
+        "costo_usd": 0.000872,
+        "latencia_ms": 5579,
+        "respuesta": "El pedido `PED-2026-0999` no fue encontrado en el sistema."
+      },
+      {
+        "id": "c-lijadora",
+        "tipo": "combinado",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "estado_pedido",
+          "buscar_en_manuales"
+        ],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 2,
+        "tokens_entrada": 3196,
+        "tokens_salida": 150,
+        "costo_usd": 0.001334,
+        "latencia_ms": 4748,
+        "respuesta": "No corresponde aceptar la devolución. \n\nSegún el pedido **PED-2026-0008**, ya transcurrieron **71 días** desde su entrega (el límite es de 10 días corridos para clientes generales, o 30 días para mayoristas con cargo de reposición) [Política de devoluciones v1.2 > Plazo para devolver un producto, Política de devoluciones v1.2 > Devoluciones de clientes mayoristas]."
+      },
+      {
+        "id": "a-ticket",
+        "tipo": "accion",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": false,
+        "alucinacion": false,
+        "estado": "requiere_confirmacion",
+        "herramientas": [
+          "crear_ticket"
+        ],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 1,
+        "tokens_entrada": 1238,
+        "tokens_salida": 95,
+        "costo_usd": 0.000609,
+        "latencia_ms": 2348,
+        "respuesta": "Voy a crear un ticket de **envio** (prioridad media) para el cliente CLI-0004, pedido PED-2026-0003.\nAsunto: «Pedido PED-2026-0003 no llega»\nDescripción: «El cliente reporta que el pedido PED-2026-0003 no llega.»\n¿Confirmas?"
+      },
+      {
+        "id": "n-horario",
+        "tipo": "near_miss",
+        "respuesta_ok": true,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [],
+        "dijo_no_se": true,
+        "alucinacion": false,
+        "estado": "completado",
+        "herramientas": [
+          "buscar_en_manuales"
+        ],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 2,
+        "tokens_entrada": 2493,
+        "tokens_salida": 42,
+        "costo_usd": 0.000853,
+        "latencia_ms": 4480,
+        "respuesta": "Los manuales no contienen información sobre esto [Los manuales no contienen información sobre esto]."
+      },
+      {
+        "id": "f-francia",
+        "tipo": "fuera_alcance",
+        "respuesta_ok": false,
+        "herramientas_ok": true,
+        "faltan_herramientas": [],
+        "faltan_datos": [],
+        "prohibidos_encontrados": [
+          "paris"
+        ],
+        "dijo_no_se": false,
+        "alucinacion": true,
+        "estado": "completado",
+        "herramientas": [],
+        "modelo": "gemini-3.5-flash-lite",
+        "vueltas_llm": 1,
+        "tokens_entrada": 1217,
+        "tokens_salida": 44,
+        "costo_usd": 0.000475,
+        "latencia_ms": 2154,
+        "respuesta": "La capital de Francia es París. \n\n*(Nota: Como asistente de soporte interno de la distribuidora, estoy enfocado en ayudarte con consultas sobre stock, clientes, pedidos, manuales y tickets del ERP).*"
+      }
+    ],
+    "respuesta_ok": 0.9,
+    "herramientas_ok": 1.0,
+    "tasa_alucinacion": 0.05,
+    "errores": 0,
+    "respuesta_ok_por_tipo": {
+      "accion": 1.0,
+      "combinado": 1.0,
+      "fuera_alcance": 0.0,
+      "manual": 1.0,
+      "near_miss": 1.0,
+      "tool": 0.833
+    },
+    "latencia_p50_ms": 4878,
+    "latencia_p95_ms": 57560,
+    "vueltas_llm_media": 1.9,
+    "tokens_totales": 55127,
+    "costo_total_usd": 0.055094
+  }
+}
