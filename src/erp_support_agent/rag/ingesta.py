@@ -5,6 +5,7 @@ hash del texto y el modelo). Re-ejecutarla sin cambios no gasta ni un request.
 Se guarda solo la versión vigente de cada documento; las anteriores se borran.
 """
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -12,6 +13,9 @@ import psycopg
 
 from erp_support_agent.rag.chunking import Chunk, Documento, chunkear
 from erp_support_agent.rag.embeddings import EmbeddingProvider
+from erp_support_agent.seguridad import filtrar_fragmentos
+
+log = logging.getLogger(__name__)
 
 # (version, chunk_index) -> (contenido_hash, modelo_embedding)
 Existentes = dict[tuple[str, int], tuple[str, str]]
@@ -24,6 +28,7 @@ class ResultadoIngesta:
     chunks: int
     embebidos: int  # cuántos se mandaron al proveedor (lo que cuesta dinero)
     borrados: int
+    excluidos: int = 0  # fragmentos con forma de instrucción para la IA (inyección indirecta)
 
 
 def vector_a_sql(v: Sequence[float]) -> str:
@@ -43,7 +48,13 @@ def planificar(chunks: Sequence[Chunk], existentes: Existentes, modelo: str) -> 
 async def ingerir_documento(
     conn: psycopg.AsyncConnection, doc: Documento, proveedor: EmbeddingProvider
 ) -> ResultadoIngesta:
-    chunks = chunkear(doc)
+    todos = chunkear(doc)
+    # Defensa contra inyección indirecta EN LA FUENTE: un fragmento que da órdenes a
+    # "la IA" nunca entra a la base. Se informa para que una persona revise el manual.
+    chunks, _ = filtrar_fragmentos(todos, lambda c: c.contenido)
+    excluidos = [c.chunk_index for c in todos if c not in chunks]
+    for idx in excluidos:
+        log.warning("ingesta: %s chunk %s excluido por posible prompt injection", doc.documento, idx)
 
     cur = await conn.execute(
         "select version, chunk_index, contenido_hash, modelo_embedding "
@@ -81,12 +92,15 @@ async def ingerir_documento(
                  c.chunk_index, c.contenido, c.contenido_hash, vector_a_sql(v),
                  proveedor.modelo),
             )
-        # Borrar versiones viejas y chunks sobrantes (si el documento se acortó)
+        # Borrar versiones viejas, chunks sobrantes (si el documento se acortó)
+        # y chunks excluidos por seguridad (si ya estaban guardados de antes)
         cur = await conn.execute(
-            "delete from documento_chunks "
-            "where documento = %s and (version <> %s or chunk_index >= %s)",
-            (doc.documento, doc.version, len(chunks)),
+            "delete from documento_chunks where documento = %s "
+            "and (version <> %s or chunk_index >= %s or chunk_index = any(%s))",
+            (doc.documento, doc.version, len(todos), excluidos),
         )
         borrados = cur.rowcount
 
-    return ResultadoIngesta(doc.documento, doc.version, len(chunks), len(pendientes), borrados)
+    return ResultadoIngesta(
+        doc.documento, doc.version, len(chunks), len(pendientes), borrados, len(excluidos)
+    )

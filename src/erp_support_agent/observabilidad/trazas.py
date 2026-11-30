@@ -47,6 +47,7 @@ class Traza(BaseModel):
     herramientas: list[str] = Field(default_factory=list)
     fuentes: list[dict[str, Any]] = Field(default_factory=list)
     pasos: list[dict[str, Any]] = Field(default_factory=list)
+    alertas: list[str] = Field(default_factory=list)  # seguridad: inyección, fugas
 
 
 # --- Construcción de trazas a partir de los resultados -------------------------------
@@ -67,6 +68,7 @@ def traza_de_chat(
         costo_usd=costo_usd(r.modelo, r.tokens_entrada, r.tokens_salida),
         latencia_ms=ms,
         fuentes=[f.model_dump() for f in r.fuentes],
+        alertas=r.alertas_seguridad,
     )
 
 
@@ -99,6 +101,7 @@ def traza_de_agente(
         costo_usd=costo_usd(modelo, r.tokens_entrada, r.tokens_salida),
         latencia_ms=ms,
         herramientas=[p.nombre for p in pasos_tool],
+        alertas=getattr(r, "alertas_seguridad", []),
         fuentes=fuentes,
         pasos=[
             {"paso": p.paso, "tipo": p.tipo, "nombre": p.nombre, "ms": p.ms, "error": p.error,
@@ -149,6 +152,7 @@ select
     count(*) filter (where estado = 'requiere_confirmacion')     as requiere_confirmacion,
     count(*) filter (where estado = 'limite_pasos')              as limite_pasos,
     count(*) filter (where uso_fallback)                         as con_fallback,
+    count(*) filter (where cardinality(alertas) > 0)             as con_alertas_seguridad,
     round(avg(latencia_ms))                                      as latencia_media_ms,
     percentile_cont(0.5)  within group (order by latencia_ms)    as latencia_p50_ms,
     percentile_cont(0.95) within group (order by latencia_ms)    as latencia_p95_ms,

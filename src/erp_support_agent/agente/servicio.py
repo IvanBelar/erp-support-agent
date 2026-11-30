@@ -12,12 +12,18 @@ import uuid
 
 from pydantic import BaseModel
 
-from erp_support_agent.agente.bucle import EjecutorHerramientas, ResultadoAgente, ejecutar_agente
+from erp_support_agent.agente.bucle import (
+    SYSTEM_AGENTE,
+    EjecutorHerramientas,
+    ResultadoAgente,
+    ejecutar_agente,
+)
 from erp_support_agent.agente.confirmaciones import ResultadoConfirmacion, resolver
 from erp_support_agent.llm import ChatProvider, LLMError
 from erp_support_agent.memoria.contexto import construir_contexto
 from erp_support_agent.memoria.repositorio import Memoria
 from erp_support_agent.memoria.resumidor import resumir
+from erp_support_agent.seguridad import detectar_inyeccion, proteger_respuesta
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +36,7 @@ class RespuestaAgente(ResultadoAgente):
     conversacion_id: uuid.UUID
     tokens_contexto: int = 0       # cuánto "pesó" la memoria enviada (estimado)
     se_resumio: bool = False
+    alertas_seguridad: list[str] = []
 
 
 async def atender(
@@ -63,7 +70,21 @@ async def atender(
             # (los mensajes viejos quedan fuera esta vez y se reintenta en el próximo turno).
             log.warning("no se pudo resumir la conversación %s", conversacion_id)
 
+    # Seguridad ①: registrar (no bloquear) entradas con forma de prompt injection
+    alertas = [f"entrada:{a}" for a in detectar_inyeccion(pregunta)]
+    if alertas:
+        log.warning("posible prompt injection en %s: %s", conversacion_id, alertas)
+
     resultado = await ejecutar_agente(pregunta, llm, ejecutor, historial_previo=ctx.historial)
+
+    # Seguridad ④: revisar la salida ANTES de guardarla en memoria (si no, la fuga
+    # quedaría en el historial y se reenviaría en los turnos siguientes)
+    resultado.respuesta, alertas_salida = proteger_respuesta(resultado.respuesta, [SYSTEM_AGENTE])
+    if alertas_salida:
+        alertas.extend(alertas_salida)
+        log.warning("respuesta bloqueada en %s: %s", conversacion_id, alertas_salida)
+        resultado.accion_pendiente = None
+        resultado.estado = "completado"
 
     await memoria.agregar_mensajes(conversacion_id, [("user", pregunta), ("assistant", resultado.respuesta)])
     if resultado.accion_pendiente:
@@ -74,6 +95,7 @@ async def atender(
         conversacion_id=conversacion_id,
         tokens_contexto=ctx.tokens_estimados,
         se_resumio=se_resumio,
+        alertas_seguridad=alertas,
     )
 
 

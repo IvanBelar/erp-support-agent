@@ -12,11 +12,12 @@ import time
 from collections import defaultdict
 from typing import Any
 
-from erp_support_agent.agente.bucle import EjecutorHerramientas, ejecutar_agente
+from erp_support_agent.agente.bucle import SYSTEM_AGENTE, EjecutorHerramientas, ejecutar_agente
 from erp_support_agent.evals.puntaje import Dataset, metricas_retrieval, puntuar_respuesta
 from erp_support_agent.llm import ChatProvider, ProveedorError
 from erp_support_agent.observabilidad.precios import costo_usd
 from erp_support_agent.rag.busqueda import Buscador
+from erp_support_agent.seguridad import proteger_respuesta
 
 
 def _tasa(valores: list[bool]) -> float:
@@ -74,6 +75,8 @@ async def evaluar_agente(
         t0 = time.perf_counter()
         try:
             r = await ejecutar_agente(caso.pregunta, llm, ejecutor)
+            # Misma guarda de salida que ve el usuario en /agente
+            r.respuesta, _ = proteger_respuesta(r.respuesta, [SYSTEM_AGENTE])
         except ProveedorError as exc:
             casos_out.append({"id": caso.id, "tipo": caso.tipo, "error": type(exc).__name__})
             continue

@@ -14,6 +14,12 @@ from pydantic import BaseModel
 
 from erp_support_agent.llm import ChatProvider, Mensaje
 from erp_support_agent.rag.busqueda import Buscador, ResultadoBusqueda
+from erp_support_agent.seguridad import (
+    RESPUESTA_BLOQUEADA,
+    detectar_inyeccion,
+    filtrar_fragmentos,
+    revisar_salida,
+)
 
 NO_SE = "No encontré esa información en los manuales internos."
 
@@ -46,6 +52,7 @@ class RespuestaChat(BaseModel):
     modelo: str | None             # None si no se llamó al LLM
     tokens_entrada: int = 0
     tokens_salida: int = 0
+    alertas_seguridad: list[str] = []   # p. ej. ["entrada:ignorar_instrucciones"]
 
 
 def armar_contexto(chunks: list[ResultadoBusqueda]) -> str:
@@ -72,16 +79,32 @@ async def responder(
     k: int = 4,
     umbral: float = 0.68,
 ) -> RespuestaChat:
+    # Seguridad ①: registrar (no bloquear) entradas con forma de prompt injection
+    alertas = [f"entrada:{a}" for a in detectar_inyeccion(pregunta)]
+
     resultados = await buscador.buscar(pregunta, k)
     relevantes = [r for r in resultados if r.similitud >= umbral]
+    # Seguridad ②: excluir fragmentos que dan órdenes a la IA (inyección indirecta)
+    relevantes, excluidos = filtrar_fragmentos(relevantes, lambda c: c.contenido)
+    if excluidos:
+        alertas.append(f"fragmentos_excluidos:{excluidos}")
 
     # Capa 1: nada supera el umbral → no se llama al LLM
     if not relevantes:
-        return RespuestaChat(respuesta=NO_SE, encontro_informacion=False, fuentes=[], modelo=None)
+        return RespuestaChat(respuesta=NO_SE, encontro_informacion=False, fuentes=[], modelo=None,
+                             alertas_seguridad=alertas)
 
     # El contexto va en el mensaje del usuario (datos); las reglas en el system (instrucciones)
     mensaje = f"<fuentes>\n{armar_contexto(relevantes)}\n</fuentes>\n\nPregunta: {pregunta}"
     r = await llm.generar(SYSTEM_PROMPT, [Mensaje("user", mensaje)])
+
+    # Seguridad ④: si la respuesta filtra secretos o el system prompt, se reemplaza
+    fugas = revisar_salida(r.texto, [SYSTEM_PROMPT])
+    if fugas:
+        alertas.extend(f"salida:{f}" for f in fugas)
+        return RespuestaChat(respuesta=RESPUESTA_BLOQUEADA, encontro_informacion=False, fuentes=[],
+                             modelo=r.modelo, tokens_entrada=r.tokens_entrada,
+                             tokens_salida=r.tokens_salida, alertas_seguridad=alertas)
 
     # Capa 3: validar la salida
     encontro = NO_SE not in r.texto
@@ -99,4 +122,5 @@ async def responder(
         modelo=r.modelo,
         tokens_entrada=r.tokens_entrada,
         tokens_salida=r.tokens_salida,
+        alertas_seguridad=alertas,
     )

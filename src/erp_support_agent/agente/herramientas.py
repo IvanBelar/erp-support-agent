@@ -14,6 +14,7 @@ Principios:
 - SQL siempre parametrizado (%(x)s): nunca concatenar texto del usuario o del LLM.
 """
 
+import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -26,6 +27,9 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, Field
 
 from erp_support_agent.rag.busqueda import Buscador
+from erp_support_agent.seguridad import filtrar_fragmentos
+
+log = logging.getLogger(__name__)
 
 Disponibilidad = Literal["inmediata", "sobre_pedido", "agotado", "discontinuado"]
 
@@ -263,6 +267,10 @@ async def buscar_en_manuales(ctx: ContextoHerramientas, args: BuscarEnManualesAr
         return {"error": "La búsqueda en manuales no está disponible."}
     resultados = await ctx.buscador.buscar(args.consulta, 4)
     relevantes = [r for r in resultados if r.similitud >= ctx.umbral_rag]  # mismo umbral calibrado
+    # 2ª barrera contra inyección indirecta (la 1ª está en la ingesta)
+    relevantes, excluidos = filtrar_fragmentos(relevantes, lambda r: r.contenido)
+    if excluidos:
+        log.warning("buscar_en_manuales: %s fragmento(s) excluido(s) por posible inyección", excluidos)
     if not relevantes:
         return {"encontrado": False, "mensaje": "Los manuales no contienen información sobre esto."}
     return {
