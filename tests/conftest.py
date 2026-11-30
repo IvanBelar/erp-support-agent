@@ -1,14 +1,22 @@
 """Configuración compartida de pytest (se carga sola, como un setupFiles de Jest)."""
 
+import asyncio
+import sys
+
 import pytest
 
 from erp_support_agent.config import Settings
 
 
 @pytest.fixture
-def anyio_backend() -> str:
-    """Los tests marcados con @pytest.mark.anyio corren sobre asyncio."""
-    return "asyncio"
+def anyio_backend() -> tuple[str, dict]:
+    """Los tests marcados con @pytest.mark.anyio corren sobre asyncio.
+
+    En Windows usamos el loop Selector: psycopg async no funciona con el Proactor
+    (solo importa en los tests de integración, que hablan con Postgres).
+    """
+    opciones = {"loop_factory": asyncio.SelectorEventLoop} if sys.platform == "win32" else {}
+    return ("asyncio", opciones)
 
 
 @pytest.fixture(autouse=True)
