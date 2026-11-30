@@ -72,3 +72,11 @@
 | **Temperatura 0.2** | Respuestas estables y apegadas al contexto; en soporte no buscamos creatividad. | 1.0 (default). |
 | **La respuesta informa qué modelo respondió** (`RespuestaLLM.modelo`) | Si respondió el fallback, hay que saberlo (observabilidad, etapa 7). | Ocultarlo. |
 | **`proveedores.py` compartido** | Los reintentos HTTP los usan embeddings y chat; una sola implementación. | Duplicar la función. |
+| **Umbral de similitud 0.68 (configurable)** | Calibrado con `scripts/calibrar_umbral.py`: preguntas con respuesta ≥ 0.711; near-miss ≤ 0.653; fuera de dominio ≤ 0.549. Se eligió el medio del hueco. Margen chico → se re-calibra en la etapa 8 con más preguntas (evitar overfitting). | 0.5 (deja pasar near-miss → alucinaciones) o 0.72 (rechaza respuestas válidas). |
+| **Si nada supera el umbral, "no sé" sin llamar al LLM** | Determinista, gratis, instantáneo (0.4 s) y sin riesgo de invención. | Llamar siempre al LLM y confiar en el prompt. |
+| **Top-k = 4 aunque el top-1 a veces sea incorrecto** | En la calibración "amoladora golpeada" trajo primero "Garantías > Qué no cubre" (por la palabra "golpes"); con k=4 el LLM recibió también "Productos dañados en el transporte" y citó la correcta. | k=1. |
+| **Reglas en el system prompt; fuentes y pregunta en el mensaje del usuario** | Separar instrucciones (confiables) de datos (posiblemente no confiables). Base para la defensa contra prompt injection (etapa 10). | Todo junto en un solo texto. |
+| **Fuentes en bloques `<fuente id=… documento=… version=… seccion=…>`** | El modelo puede citar por número y los metadatos viajan con cada chunk. | Texto concatenado sin marcas. |
+| **Frase exacta de "no sé" (`NO_SE`)** | Permite detectarla en el código y devolver `encontro_informacion=false` sin fuentes. | Dejar que el modelo lo exprese libremente. |
+| **Validar citas en la salida** | Solo se devuelven fuentes con id existente; una cita inventada (`[7]`) se descarta. | Confiar en el texto del modelo. |
+| **Fallas del LLM/embeddings → HTTP 503** | Indica falla temporal del servicio; el cliente puede reintentar. No se filtran detalles internos. | 500 con el error crudo. |
