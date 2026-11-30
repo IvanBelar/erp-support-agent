@@ -32,8 +32,10 @@ def test_palabras_para_like_escapa_comodines() -> None:
     assert palabras_para_like("a_b") == ["%a\\_b%"]         # _ escapado: literal
 
 
-def test_hay_cuatro_herramientas_y_solo_crear_ticket_es_sensible() -> None:
-    assert set(HERRAMIENTAS) == {"consultar_stock", "buscar_cliente", "estado_pedido", "crear_ticket"}
+def test_hay_cinco_herramientas_y_solo_crear_ticket_es_sensible() -> None:
+    assert set(HERRAMIENTAS) == {
+        "consultar_stock", "buscar_cliente", "estado_pedido", "buscar_en_manuales", "crear_ticket"
+    }
     assert [n for n, h in HERRAMIENTAS.items() if h.sensible] == ["crear_ticket"]
 
 

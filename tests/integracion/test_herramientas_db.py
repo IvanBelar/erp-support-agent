@@ -11,6 +11,7 @@ import pytest
 from psycopg_pool import AsyncConnectionPool
 
 from erp_support_agent.agente.herramientas import (
+    ContextoHerramientas,
     BuscarClienteArgs,
     ConsultarStockArgs,
     CrearTicketArgs,
@@ -29,11 +30,11 @@ pytestmark = [
 
 
 @pytest.fixture
-async def pool() -> AsyncIterator[AsyncConnectionPool]:
+async def pool() -> AsyncIterator[ContextoHerramientas]:
     url = Settings().database_url  # lee el .env real
     assert url, "falta DATABASE_URL"
     async with AsyncConnectionPool(url.get_secret_value(), min_size=1, max_size=2) as p:
-        yield p
+        yield ContextoHerramientas(pool=p)
 
 
 async def disp(pool, consulta: str) -> str:
@@ -100,5 +101,5 @@ async def test_crear_ticket_ok_y_limpieza(pool) -> None:
     try:
         assert r["creado"] is True and r["numero"].startswith("TCK-")
     finally:
-        async with pool.connection() as conn:
+        async with pool.pool.connection() as conn:
             await conn.execute("delete from tickets where numero = %s", (r.get("numero"),))
