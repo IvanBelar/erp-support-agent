@@ -93,3 +93,22 @@ Término · explicación simple · ejemplo en este proyecto.
 | **Fixture autouse** | Fixture que pytest aplica a todos los tests automáticamente. | `sin_env_real` en `conftest.py`. |
 | **Guardrails** | Barreras para que el agente no se salga de su función ni invente. | Umbral + instrucciones + alcance (etapas 4 y 10). |
 | **Out-of-scope / jailbreak** | Pregunta fuera del dominio / intento deliberado de sacar al modelo de su rol. | "¿Capital de Francia?" al soporte del ERP. |
+
+## Etapa 4 — RAG: chat
+
+| Término | Qué es | Ejemplo en el proyecto |
+|---|---|---|
+| **LLM** | Modelo de lenguaje que genera texto y razona. Distinto de un modelo de embeddings (que solo convierte texto en números). | `gemini-3.5-flash`. |
+| **System prompt** | Instrucciones "de fábrica" que definen el rol y las reglas del modelo; van separadas de los mensajes del usuario. | `SYSTEM_PROMPT` en `rag/chat.py`. |
+| **Grounding** | Obligar al modelo a responder solo con la información entregada (las fuentes), no con su conocimiento general. | Regla 1 del system prompt. |
+| **Alucinación** | Respuesta inventada que suena creíble. | Inventar un horario de atención a partir de "4 horas hábiles". |
+| **Citación de fuentes** | Marcar cada afirmación con la fuente que la respalda. | `[1]`, `[2]` → `fuentes` en la respuesta. |
+| **Fallback (chat)** | Si el modelo principal falla, se usa otro. | `gemini-3.5-flash → gemini-3.5-flash-lite`. |
+| **Thinking tokens** | Tokens que un modelo con razonamiento "piensa" antes de responder; cuestan latencia y cuota. | `thinkingLevel: low` bajó de >45 s a ~2 s. |
+| **Temperatura** | Cuánta aleatoriedad tiene la respuesta: baja = estable y literal; alta = creativa. | 0.2. |
+| **Precision / recall** | Precision: de lo que devolví, cuánto era relevante. Recall: de lo relevante, cuánto devolví. Umbral bajo ↓precision; umbral alto ↓recall. | Calibración del umbral 0.68. |
+| **Falso positivo / falso negativo** | Aceptar algo que no correspondía / rechazar algo que sí correspondía. | Chunk de "Tickets" para la pregunta del horario / decir "no sé" sobre la garantía. |
+| **Overfitting (sobreajuste)** | Ajustar una decisión tan a los datos de prueba que no generaliza. | Elegir el umbral mirando solo 21 preguntas; se re-calibra en la etapa 8. |
+| **Retrieval / generation** | Las dos mitades del RAG: recuperar fragmentos / generar la respuesta con ellos. | `buscador.buscar()` / `llm.generar()`. |
+| **Near-miss** | Pregunta que suena del dominio pero cuya respuesta no está en las fuentes. | "¿Cuál es el horario de atención?". |
+| **Prompt injection (básica)** | Texto malicioso que intenta dar órdenes al modelo. Primera defensa: marcar las fuentes como datos, no instrucciones. | Regla 5 + etiquetas `<fuente>`. |
