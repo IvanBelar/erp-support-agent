@@ -59,3 +59,16 @@
 | **`Buscador` inyectado con `Depends`** | El test de `/search` usa un buscador falso: sin DB ni red. | Acceder al pool directamente en el endpoint. |
 | **`conftest.py` con fixture autouse que ignora el `.env` real** | Detectamos que el lifespan abría una conexión real durante los tests. | Confiar en que cada test lo recuerde. |
 | **Event loop Selector en Windows** | psycopg async no funciona con el loop Proactor por defecto de Windows. | — |
+
+## Etapa 4 — RAG: chat
+
+| Decisión | Por qué | Alternativas descartadas |
+|---|---|---|
+| **Gemini (tier gratuito) para el chat en vez de Claude** | Requisito de costo cero del proyecto: Anthropic no tiene tier gratuito. La capa `ChatProvider` permite agregar Claude después sin tocar el resto del código. | Claude (requiere crédito prepago). |
+| **Principal `gemini-3.5-flash`, fallback `gemini-3.5-flash-lite`** | Probados en vivo con la key gratuita: `gemini-3.8-flash` dio 503 (saturado), `gemini-flash-latest` timeout, `gemini-2.5-*` 404 (no disponibles para usuarios nuevos). Los dos elegidos respondieron. | Un solo modelo sin respaldo. |
+| **Fallback automático en el chat (sí) vs. embeddings (no)** | Dos LLMs pueden responder la misma pregunta con el mismo contexto; dos modelos de embeddings no son comparables entre sí. | — |
+| **Pocos reintentos por modelo (2) antes del fallback** | En un chat la latencia importa: mejor pasar al respaldo que esperar 1+2+4 s de backoff. | 4 reintentos como en la ingesta. |
+| **`thinkingLevel: low`** | Con el default, `gemini-3.5-flash` tardó >45 s y usó ~450 tokens de "pensamiento" para una oración; con `low`, ~2 s. Se deja algo de razonamiento para decidir si la respuesta está en el contexto. Configurable. | Default (lento) o `minimal` (sin razonamiento). |
+| **Temperatura 0.2** | Respuestas estables y apegadas al contexto; en soporte no buscamos creatividad. | 1.0 (default). |
+| **La respuesta informa qué modelo respondió** (`RespuestaLLM.modelo`) | Si respondió el fallback, hay que saberlo (observabilidad, etapa 7). | Ocultarlo. |
+| **`proveedores.py` compartido** | Los reintentos HTTP los usan embeddings y chat; una sola implementación. | Duplicar la función. |

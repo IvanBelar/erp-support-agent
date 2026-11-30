@@ -40,6 +40,15 @@ class Settings(BaseSettings):
     embedding_model: str | None = None  # None = el default del proveedor
     embedding_dimensions: int = 768     # debe coincidir con vector(768) en db/03_rag.sql
 
+    # Chat (LLM). Tier gratuito de Gemini; el fallback se usa si el principal falla.
+    # Los modelos se cambian aquí o en .env, sin tocar código.
+    llm_model: str = "gemini-3.5-flash"
+    llm_fallback_model: str | None = "gemini-3.5-flash-lite"
+    llm_timeout_s: float = 30
+    # Cuánto "piensa" el modelo antes de responder. Con el default, gemini-3.5-flash
+    # tardaba >45 s; con "low" ~2 s. None = no enviar el parámetro.
+    llm_thinking_level: Literal["minimal", "low", "medium", "high"] | None = "low"
+
 
 @lru_cache
 def get_settings() -> Settings:
