@@ -101,3 +101,21 @@
 | **RAG como una tool más (`buscar_en_manuales`) con el mismo umbral** | El agente decide cuándo consultar manuales y puede combinarlos con datos (caso lijadora). | Dos endpoints separados sin combinación. |
 | **Historial en tipos neutrales + respuesta cruda del proveedor** | Permite agregar otro proveedor (Claude) traduciendo tipos; Gemini 3 exige reenviar thought signatures. | Historial en formato Gemini. |
 | **Tests de integración opt-in** | Los unitarios no tocan la red; los de integración prueban SQL real cuando se piden. | Mockear psycopg. |
+
+## Etapa 6 — Memoria y contexto
+
+| Decisión | Por qué | Alternativas descartadas |
+|---|---|---|
+| **Guardar solo mensajes de usuario y asistente (no resultados de tools)** | Los resultados son grandes y se vuelven obsoletos (el stock cambia). Lo importante queda en la respuesta; si hace falta el dato fresco, el agente vuelve a consultar. | Guardar todos los turnos con tool calls. |
+| **`conversacion_id` UUID aleatorio** | Sin login, conocer el id da acceso: un UUID no se adivina (evita IDOR). | Ids incrementales. |
+| **Ventana (10 mensajes / 1500 tokens) + resumen acumulativo** | Tokens acotados por request sin perder lo importante; lo reciente pesa más. | Mandar todo el historial (crece sin límite) o solo una ventana fija (olvida). |
+| **Llenar la ventana desde el mensaje más nuevo y empezarla con un mensaje del usuario** | Lo reciente es lo más relevante; el LLM no recibe respuestas sin su pregunta. | Ventana desde el inicio. |
+| **Resumen con prompt que conserva códigos (CLI/PED/TCK/SKU)** | En soporte, perder un código rompe la conversación. | Resumen genérico. |
+| **Resumen enviado como dato (`<resumen_conversacion_previa>`) en un mensaje, no en el system prompt** | Proviene de texto de usuarios: podría contener prompt injection. | Meterlo en el system prompt. |
+| **Estimación de tokens con ~4 caracteres/token** | Gratis e instantánea; suficiente para un presupuesto con margen. | API `countTokens` (1 request extra por mensaje). |
+| **Resumir antes de responder (síncrono)** | Simple y consistente. Costo: más latencia en los turnos que resumen. Mejora futura: resumir en segundo plano. | Tarea en background. |
+| **Si el resumen falla, responder igual** | Degradación elegante: la memoria es una mejora, no un requisito para contestar. | Fallar el request. |
+| **Confirmaciones persistentes en `acciones_pendientes` con `update … returning` atómico** | Sobreviven a reinicios, funcionan con varios workers y nunca se ejecutan dos veces (doble clic). | Diccionario en memoria (etapa 5). |
+| **`select … for update` al agregar mensajes** | Evita que dos requests simultáneos de la misma conversación usen el mismo `seq`. | Confiar en que no haya concurrencia. |
+| **Repository pattern con `MemoriaPostgres` y `MemoriaEnRAM`** | Tests rápidos sin DB; el servicio no conoce SQL. | SQL dentro de los endpoints. |
+| **Registrar en la conversación el resultado de cada confirmación** | El agente puede responder después "¿qué ticket se creó?". | Confirmaciones fuera del historial. |

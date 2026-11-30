@@ -132,3 +132,24 @@ Término · explicación simple · ejemplo en este proyecto.
 | **Minimización de datos** | Devolver solo los datos necesarios; lo que no llega al LLM no se puede filtrar. | `buscar_cliente` no devuelve email ni teléfono. |
 | **Tests de integración** | Prueban contra servicios reales (Supabase). Opt-in para no gastar ni depender de la red. | `RUN_INTEGRATION=1 uv run pytest tests/integracion`. |
 | **Context engineering** | Diseñar qué entra al contexto del LLM (instrucciones, tools, datos) y cuánto cuesta. | Las 5 tools suman ~2000 tokens por vuelta. |
+
+## Etapa 6 — Memoria y contexto
+
+| Término | Qué es | Ejemplo en el proyecto |
+|---|---|---|
+| **Stateless (LLM)** | El LLM no recuerda nada entre llamadas; la "memoria" es lo que le reenviamos en cada request. | `historial_previo` en `ejecutar_agente()`. |
+| **Memoria de conversación** | Mensajes previos guardados y reenviados para dar continuidad. | Tablas `conversaciones` y `mensajes`. |
+| **Ventana de contexto (window)** | Los mensajes más recientes que entran completos al prompt. | Hasta 10 mensajes / 1500 tokens. |
+| **Resumen (memoria con pérdida)** | Compresión de los mensajes viejos con el LLM; ahorra tokens a cambio de detalle. | `memoria/resumidor.py`. |
+| **Context builder** | Componente que decide qué entra al prompt y en qué orden, con un presupuesto de tokens. | `construir_contexto()`. |
+| **Presupuesto de tokens** | Límite de tokens asignado a una parte del prompt. | `memoria_presupuesto_tokens=1500`. |
+| **Estimación de tokens** | Aproximación (~4 caracteres por token) sin llamar al tokenizador. | `estimar_tokens()`. |
+| **Repository pattern** | Una sola capa conoce el almacenamiento; el resto usa una interfaz. | `Memoria` (Protocol) → `MemoriaPostgres` / `MemoriaEnRAM`. |
+| **Adaptador en memoria** | Implementación de la misma interfaz sin base de datos, para tests. | `MemoriaEnRAM`. |
+| **UUID** | Identificador aleatorio de 128 bits, imposible de adivinar. | `conversacion_id`. |
+| **IDOR** | Insecure Direct Object Reference: acceder a datos ajenos adivinando ids (1, 2, 3…). | Lo evitamos con UUID. |
+| **Race condition** | Dos operaciones simultáneas que se pisan. | Dos mensajes calculando el mismo `seq`. |
+| **`select … for update`** | Bloquea una fila hasta terminar la transacción. | `agregar_mensajes()`. |
+| **Operación atómica** | Se ejecuta entera o no se ejecuta; nadie ve un estado intermedio. | `update … where usada_en is null … returning` en `tomar_accion()`. |
+| **Degradación elegante** | Si una parte falla, el sistema sigue funcionando con menos capacidades. | Si el resumen falla, se responde igual con la ventana. |
+| **Correferencia** | Resolver a qué se refiere "ese", "él", "el pedido": requiere memoria. | "¿De qué ciudad es ese cliente?". |
