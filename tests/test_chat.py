@@ -6,7 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from erp_support_agent.llm import LLMError, Mensaje, RespuestaLLM
-from erp_support_agent.main import app, get_buscador, get_chat
+from erp_support_agent.main import app, get_buscador, get_chat, get_registro
+from erp_support_agent.observabilidad.trazas import RegistroEnRAM
 from erp_support_agent.rag.busqueda import ResultadoBusqueda
 from erp_support_agent.rag.chat import NO_SE, SYSTEM_PROMPT, extraer_citas, responder
 
@@ -108,30 +109,37 @@ def test_system_prompt_tiene_las_reglas_clave() -> None:
 # --- Endpoint /chat ---------------------------------------------------------------
 
 @pytest.fixture
-def cliente_con(request) -> Iterator:
-    def _crear(buscador, llm) -> TestClient:
+def cliente_con() -> Iterator:
+    registro = RegistroEnRAM()
+
+    def _crear(buscador, llm) -> tuple[TestClient, RegistroEnRAM]:
         app.dependency_overrides[get_buscador] = lambda: buscador
         app.dependency_overrides[get_chat] = lambda: llm
-        return TestClient(app)
+        app.dependency_overrides[get_registro] = lambda: registro
+        return TestClient(app), registro
 
     yield _crear
     app.dependency_overrides.clear()
 
 
-def test_endpoint_chat_responde_con_fuentes(cliente_con) -> None:
-    client = cliente_con(BuscadorFalso([chunk("Plazo", 0.75)]), LLMFalso("10 días [1]."))
+def test_endpoint_chat_responde_con_fuentes_y_deja_traza(cliente_con) -> None:
+    client, registro = cliente_con(BuscadorFalso([chunk("Plazo", 0.75)]), LLMFalso("10 días [1]."))
     r = client.post("/chat", json={"pregunta": "¿Plazo para devolver?"})
 
     assert r.status_code == 200
     assert r.json()["fuentes"][0]["version"] == "1.2"
+    [traza] = registro.trazas
+    assert (traza.endpoint, traza.estado, traza.modelo) == ("chat", "ok", "llm-falso")
+    assert traza.tokens_entrada == 100 and traza.fuentes[0]["seccion"] == "Plazo"
 
 
-def test_endpoint_chat_falla_del_llm_da_503(cliente_con) -> None:
-    client = cliente_con(BuscadorFalso([chunk("Plazo", 0.75)]), LLMFalso(falla=True))
+def test_endpoint_chat_falla_del_llm_da_503_y_deja_traza_de_error(cliente_con) -> None:
+    client, registro = cliente_con(BuscadorFalso([chunk("Plazo", 0.75)]), LLMFalso(falla=True))
     assert client.post("/chat", json={"pregunta": "¿Plazo?"}).status_code == 503
+    assert registro.trazas[0].estado == "error" and registro.trazas[0].error == "LLMError"
 
 
 def test_endpoint_chat_valida_la_pregunta(cliente_con) -> None:
-    client = cliente_con(BuscadorFalso([]), LLMFalso())
+    client, _ = cliente_con(BuscadorFalso([]), LLMFalso())
     assert client.post("/chat", json={"pregunta": "ab"}).status_code == 422
     assert client.post("/chat", json={}).status_code == 422
